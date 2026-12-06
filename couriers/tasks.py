@@ -107,13 +107,13 @@ def send_shipment_email(self, order_id, title, message, shipment_id=None):
     from accounts.utils import send_templated_email
     from .models import Shipment
 
-    order = Order.objects.select_related("user").filter(pk=order_id).first()
-    if not order or not order.user or not order.user.email:
+    order = Order.objects.select_related("user", "shipping_address").filter(pk=order_id).first()
+    if not order or not order.customer_email:       # account e-mail, or the guest's checkout e-mail
         return "no email"
     shipment = Shipment.objects.filter(pk=shipment_id).first() if shipment_id else None
     try:
         send_templated_email(
-            to_email=order.user.email,
+            to_email=order.customer_email,
             subject=f"{title} - Order #{order.order_number}",
             template_name="couriers/email_status.html",
             context={"order": order, "title": title, "message": message, "shipment": shipment,

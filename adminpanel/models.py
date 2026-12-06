@@ -25,6 +25,10 @@ class StoreSettings(models.Model):
     online_payment_timeout_minutes = models.PositiveIntegerField(
         default=60, help_text="Unpaid online orders are cancelled (stock released) after this long")
 
+    guest_checkout_enabled = models.BooleanField(
+        default=True, verbose_name="Guest checkout",
+        help_text="Customers can add to cart and order without creating an account")
+
     # --- Shipping -------------------------------------------------------------
     free_shipping_enabled = models.BooleanField(
         default=True, help_text="Orders at or above the amount below ship free")
@@ -34,6 +38,9 @@ class StoreSettings(models.Model):
     max_shipping_charge = models.DecimalField(
         max_digits=12, decimal_places=2, default=Decimal("450.00"),
         help_text="Cart shipping is never more than this, Rs (0 = no cap)")
+    shipping_tax_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("0.00"), verbose_name="Tax on shipping (%)",
+        help_text="Tax added to the shipping charge (e.g. courier GST / sales tax on services). 0 = none")
     weight_shipping_enabled = models.BooleanField(
         default=True, verbose_name="Weight-based shipping",
         help_text="Charge by parcel weight and destination zone using the default courier tariff "

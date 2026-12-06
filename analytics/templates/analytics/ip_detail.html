@@ -1,0 +1,41 @@
+{% extends "analytics/_layout.html" %}
+{% load analytics_tags %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="IP address" subtitle="Sessions, activity and orders from this address." no_range=True no_export=True %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+    <div class="an-mono fs-5">{{ ip|ipshow:full_ip }}</div>
+    <div class="small text-muted mb-2">{% if ":" in ip %}IPv6{% else %}IPv4{% endif %}{% if loc.is_private %} &middot; private / local network{% endif %}</div>
+    {% if loc %}<table class="table table-sm small mb-0">
+      <tr><th>Location (approx.)</th><td>{{ loc.label }}</td></tr><tr><th>Timezone</th><td>{{ loc.timezone|default:"-" }}</td></tr>
+      <tr><th>Network</th><td>{{ loc.isp|default:"-" }}</td></tr>
+      <tr><th>Coordinates</th><td>{% if loc.latitude %}{{ loc.latitude|floatformat:3 }}, {{ loc.longitude|floatformat:3 }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Looked up</th><td>{{ loc.last_updated_at|date:"d M Y H:i" }} via {{ loc.source }}{% if loc.lookup_failed %} (failed){% endif %}</td></tr></table>
+    {% else %}<div class="text-muted small">Location not looked up yet.</div>{% endif %}
+  </div></div></div>
+  <div class="col-lg-7"><div class="card h-100"><div class="card-header">Customer accounts seen on this IP</div>
+    <table class="table table-sm small mb-0"><tbody>{% for u in users %}<tr><td class="ps-3">{{ u.user__email }}</td><td class="text-end pe-3">{{ u.n }} session{{ u.n|pluralize }}</td></tr>
+    {% empty %}<tr><td class="text-muted ps-3 py-3">Only anonymous visitors.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-header">Sessions</div>
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+    <thead class="table-light"><tr><th class="ps-3">Started</th><th>Visitor</th><th>Customer</th><th>Device</th><th>Source</th><th>Landing page</th><th class="text-end">Pages</th><th class="text-end pe-3">Duration</th></tr></thead>
+    <tbody>{% for s in sessions %}<tr>
+      <td class="ps-3 text-nowrap"><a href="{% url 'analytics_session' s.session_id %}">{{ s.started_at|date:"d M Y H:i" }}</a></td>
+      <td class="an-mono">{{ s.visitor_id|truncatechars:10 }}{% if s.is_returning %} <span class="badge bg-light text-dark border an-flag">returning</span>{% endif %}</td>
+      <td>{{ s.user.email|default:"-" }}</td><td>{{ s.device }} &middot; {{ s.browser }} &middot; {{ s.operating_system }}</td>
+      <td>{{ s.traffic_source }}</td><td class="an-mono">{{ s.landing_page|truncatechars:40 }}</td><td class="text-end">{{ s.page_views }}</td><td class="text-end pe-3">{{ s.duration|hms }}</td></tr>
+    {% empty %}<tr><td colspan="8" class="text-muted ps-3 py-3">No sessions.</td></tr>{% endfor %}</tbody></table></div>
+  {% if sessions.paginator.num_pages > 1 %}<div class="card-footer small">Page {{ sessions.number }} of {{ sessions.paginator.num_pages }}
+    {% if sessions.has_next %}<a class="ms-2" href="?page={{ sessions.next_page_number }}">Next</a>{% endif %}</div>{% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7"><div class="card h-100"><div class="card-header">Activity from this IP</div>
+    {% include "analytics/_activity_rows.html" with rows=activity %}</div></div>
+  <div class="col-lg-5"><div class="card h-100"><div class="card-header">Orders placed from this IP</div>
+    <table class="table table-sm small mb-0"><tbody>{% for a in audits %}<tr><td class="ps-3">{{ a.order.order_number }}</td><td>{{ a.created_at|date:"d M Y H:i" }}</td><td class="text-end pe-3">Rs {{ a.order_total|floatformat:0 }}</td></tr>
+    {% empty %}<tr><td class="text-muted ps-3 py-3">No orders.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}

@@ -137,6 +137,18 @@ class SeoSettings(models.Model):
                                            help_text="Feed label, usually the country code: PK")
     merchant_content_language = models.CharField(max_length=5, default="en", blank=True)
 
+    # --- Meta (Facebook / Instagram) Pixel + Conversions API ------------------
+    meta_pixel_enabled = models.BooleanField(default=False, help_text="Load the Meta Pixel in the shop")
+    meta_pixel_id = models.CharField(max_length=20, blank=True, help_text="Dataset / Pixel ID (numbers only)")
+    meta_capi_enabled = models.BooleanField(
+        default=False, verbose_name="Conversions API",
+        help_text="Also send events from the server (works with ad blockers and iOS; deduplicated with the Pixel)")
+    meta_capi_token = EncryptedTextField(blank=True, help_text="Conversions API access token (stored encrypted)")
+    meta_test_event_code = models.CharField(max_length=20, blank=True,
+                                            help_text="From Events Manager > Test events, e.g. TEST12345. "
+                                                      "Clear it when you go live.")
+    meta_api_version = models.CharField(max_length=8, default="v22.0", blank=True)
+
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -196,3 +208,17 @@ class MerchantProduct(models.Model):
 
     def __str__(self):
         return f"{self.offer_id} ({self.status})"
+
+
+class MetaEventLog(models.Model):
+    """Last Conversions API calls (Admin > Storefront > Meta Pixel)."""
+    created_at = models.DateTimeField(auto_now_add=True)
+    event_name = models.CharField(max_length=40)
+    event_id = models.CharField(max_length=64)
+    ok = models.BooleanField(default=False)
+    status_code = models.PositiveIntegerField(null=True, blank=True)
+    message = models.TextField(blank=True)
+    test = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]

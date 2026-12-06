@@ -288,6 +288,11 @@
                     <i class="bi bi-stars me-1"></i>Free shipping on orders over RS {{ free_shipping_threshold|floatformat:"0g" }}.
                 </div>
 
+                <div class="d-flex justify-content-between mb-2 {% if not shipping_tax_percent %}d-none{% endif %}" id="summaryTaxRow">
+                    <span>Shipping tax ({{ shipping_tax_percent|floatformat:"-2" }}%)</span>
+                    <strong id="summaryTax">RS {{ shipping_tax|floatformat:2 }}</strong>
+                </div>
+
                 <hr>
 
                 <div class="d-flex justify-content-between">
@@ -472,7 +477,11 @@
     const freeByThreshold = CART.free_threshold != null && goods > 0 && goods >= CART.free_threshold && shippingRaw > 0;
     const shipping = freeByThreshold ? 0 : cappedShipping;
     const capped = !freeByThreshold && cappedShipping < shippingRaw;
-    const total = goods + shipping;
+    // tax on the shipping charge (Store settings > Tax on shipping %), same as adminpanel/shipping.py
+    const tax = CART.shipping_tax_percent ? Math.round(shipping * CART.shipping_tax_percent) / 100 : 0;
+    const total = goods + shipping + tax;
+    const taxEl = document.getElementById("summaryTax");
+    if (taxEl) taxEl.textContent = money(tax);
     const isFree = original > 0 && shipping === 0;
     const meter = document.getElementById("mzShipMeter");
     if (meter) { meter.dataset.amount = goods; meter.dispatchEvent(new Event("sz:amount")); }

@@ -17,6 +17,12 @@ def _on_login(sender, request, user, **kwargs):
             # Staff: the session cookie dies when the browser closes.
             request.session.set_expiry(0)
     security_event("login", request, user=user, staff=bool(user.is_staff))
+    if request is not None and hasattr(request, "session"):
+        try:  # guest checkout: bring the session cart / addresses into the account
+            from Web.guest import merge_into_user
+            merge_into_user(request, user)
+        except Exception:
+            pass
 
 
 @receiver(user_logged_out)
@@ -29,3 +35,4 @@ def _on_logout(sender, request, user, **kwargs):
 def _on_login_failed(sender, credentials, request=None, **kwargs):
     username = (credentials or {}).get("username") or (credentials or {}).get("email") or ""
     security_event("login_failed", request, severity="WARNING", username=str(username)[:254])
+

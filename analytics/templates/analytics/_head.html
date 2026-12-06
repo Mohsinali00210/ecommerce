@@ -1,0 +1,44 @@
+{% load analytics_tags %}
+<div class="sz-page-head d-print-none">
+  <div><h2>{{ title }}</h2><p>{{ subtitle }}</p></div>
+  {% if not no_export %}
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="?{{ r.query }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if export_extra %}&{{ export_extra }}{% endif %}&format=csv"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+    <a class="btn btn-outline-secondary btn-sm" href="?{{ r.query }}{% if q %}&q={{ q|urlencode }}{% endif %}&format=print" target="_blank" rel="noopener"><i class="bi bi-filetype-pdf me-1"></i>PDF / print</a>
+  </div>
+  {% endif %}
+</div>
+{% if printing %}
+<div class="mb-3"><h3 class="mb-0">{{ title }}</h3><div class="text-muted small">{{ r.start|date:"d M Y" }} &ndash; {{ r.end|date:"d M Y" }} &middot; generated {% now "d M Y H:i" %}</div></div>
+{% endif %}
+
+<ul class="nav nav-tabs mb-3 d-print-none flex-nowrap overflow-auto">
+  <li class="nav-item"><a class="nav-link{% if tab == 'visitors' %} active{% endif %}" href="{% url 'analytics_visitors' %}?{{ r.query }}">Visitors</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'products' %} active{% endif %}" href="{% url 'analytics_products' %}?{{ r.query }}">Products</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'pages' %} active{% endif %}" href="{% url 'analytics_pages' %}?{{ r.query }}">Pages</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'geo' %} active{% endif %}" href="{% url 'analytics_geo' %}?{{ r.query }}">Locations</a></li>
+  {% if full_ip %}
+  <li class="nav-item"><a class="nav-link{% if tab == 'ips' %} active{% endif %}" href="{% url 'analytics_ips' %}?{{ r.query }}">IP history</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'activity' %} active{% endif %}" href="{% url 'analytics_activity' %}?{{ r.query }}">Activity &amp; security</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'orders' %} active{% endif %}" href="{% url 'analytics_orders' %}?{{ r.query }}">Order audit</a></li>
+  {% endif %}
+  {% if "manage_settings" in admin_perms %}
+  <li class="nav-item"><a class="nav-link{% if tab == 'settings' %} active{% endif %}" href="{% url 'analytics_settings' %}">Privacy</a></li>
+  {% endif %}
+</ul>
+
+{% if not no_range %}
+<form method="get" class="card card-body mb-3 py-2 d-print-none">
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-md-2"><label class="form-label small mb-0">From</label><input type="date" name="start" value="{{ r.start|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-0">To</label><input type="date" name="end" value="{{ r.end|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-0">Group by</label>
+      <select name="group" class="form-select form-select-sm">{% for g in groups %}<option value="{{ g }}"{% if r.group == g %} selected{% endif %}>{{ g|capfirst }}</option>{% endfor %}</select></div>
+    {% if show_search %}<div class="col-6 col-md-2"><label class="form-label small mb-0">Search</label><input name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="{{ search_hint }}"></div>{% endif %}
+    <div class="col-6 col-md-1"><button class="btn btn-primary btn-sm w-100">Apply</button></div>
+    <div class="col-12 col-md d-flex flex-wrap gap-1 justify-content-md-end">
+      {% for v, l in presets %}<a class="btn btn-sm {% if r.preset == v %}btn-dark{% else %}btn-outline-secondary{% endif %}" href="?range={{ v }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}
+    </div>
+  </div>
+</form>
+{% endif %}

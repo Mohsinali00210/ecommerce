@@ -23,7 +23,7 @@ P = "accounts."  # permission app label prefix
 ROLES = {
     "Administrator": ["view_dashboard", "view_catalog", "manage_catalog", "view_orders", "manage_orders",
                       "manage_shipping", "view_customers", "manage_customers", "manage_support",
-                      "manage_marketing", "manage_finance", "view_logs", "manage_settings"],
+                      "manage_marketing", "manage_finance", "view_logs", "view_visitor_ips", "manage_settings"],
     "Store Manager": ["view_dashboard", "view_catalog", "manage_catalog", "view_orders", "manage_orders",
                       "manage_shipping", "view_customers", "manage_support", "manage_marketing"],
     "Catalog Manager": ["view_dashboard", "view_catalog", "manage_catalog", "manage_marketing"],
@@ -45,6 +45,9 @@ ADMIN_RULES = [
     (r"^/Adminpanel/Team/", "manage_roles", "manage_roles"),
     (r"^/Adminpanel/Reports/", "view_dashboard", "view_dashboard"),
     (r"^/Adminpanel/Settings/", "manage_settings", "manage_settings"),
+    (r"^/Adminpanel/Analytics/settings/", "manage_settings", "manage_settings"),
+    (r"^/Adminpanel/Analytics/(ips|sessions|activity|orders)/", "view_visitor_ips", "view_visitor_ips"),
+    (r"^/Adminpanel/Analytics/", "view_dashboard", "view_dashboard"),
     (r"^/Adminpanel/Storefront/seo/", "manage_marketing", "manage_marketing"),
     (r"^/Adminpanel/Storefront/", "view_catalog", "manage_marketing"),
     (r"^/Adminpanel/Backups/", "manage_backups", "manage_backups"),

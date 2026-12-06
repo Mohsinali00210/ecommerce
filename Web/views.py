@@ -25,9 +25,9 @@ from accounts.models import Address
 
 from products.models import Picture
 def Index(request):
-    Products = Product.objects.filter()
+    Products = Product.objects.filter(is_deleted=False, status__in=["active", "featured"])
     freeshipping = Product.objects.filter(
-            free_shipping=True
+            free_shipping=True, is_deleted=False, status__in=["active", "featured"]
         ).prefetch_related('images')
     current_date = timezone.now().date()
     promotions =  Promotion.objects.filter(end_date__gte=current_date).prefetch_related("products")
@@ -76,7 +76,8 @@ def ProductDetails(request, id):
         product.off_price = product.old_price-product.final_price
     # Related products
     related_products = (
-        Product.objects.filter(category__in=product.category.all(), brand=product.brand)
+        Product.objects.filter(category__in=product.category.filter(is_deleted=False), brand=product.brand,
+                               is_deleted=False, status__in=["active", "featured"])
         .prefetch_related('images', "promotions")[:5]  # adjust number as needed
     )
 
@@ -146,28 +147,49 @@ def ProductDetails(request, id):
 
 
 
+def guest_guard(request):
+    """Signed-out visitors may use the cart / checkout when guest checkout is on.
+    Returns an error Response, or None when the request may go on."""
+    if request.user.is_authenticated:
+        return None
+    from Web import guest
+    info = getattr(request._request, "analytics", None) or {}
+    if not guest.enabled() or info.get("is_bot"):
+        return Response({"success": False, "login_required": True,
+                         "message": "Please sign in to continue."}, status=401)
+    # DRF's SessionAuthentication only checks CSRF for signed-in users: check it for guests too
+    from rest_framework.exceptions import PermissionDenied
+    try:
+        SessionAuthentication().enforce_csrf(request)
+    except PermissionDenied:
+        return Response({"success": False, "message": "Please refresh the page and try again."}, status=403)
+    return None
+
+
 class AddToCartAPIView(APIView):
     authentication_classes = [SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]   # guests: guest_guard()
 
     def post(self, request):
+        denied = guest_guard(request)
+        if denied is not None:
+            return denied
+        from Web import guest
         data = request.data
 
-        product = get_object_or_404(Product, id=data.get("product_id"))
+        product = get_object_or_404(Product, id=data.get("product_id"), is_deleted=False)
         variant = None
 
         if data.get("variant_id"):
-            variant = get_object_or_404(ProductVariant, id=data["variant_id"])
+            variant = get_object_or_404(ProductVariant, id=data["variant_id"], product=product)
 
-        quantity = int(data.get("quantity", 1))
-        
-        if request.user.is_authenticated:
-            cart, _ = Cart.objects.get_or_create( user=request.user, is_active=True )
-        else:
-            if not request.session.session_key:
-                request.session.create()
-            cart, _ = Cart.objects.get_or_create( session_key=request.session.session_key, is_active=True )
-        print("request.user.is_authenticated ",request.user.is_authenticated)
+        try:
+            quantity = max(1, int(data.get("quantity", 1)))
+        except (TypeError, ValueError):
+            quantity = 1
+
+        # one cart per customer / browser session (the same one the cart and checkout pages read)
+        cart = guest.get_cart(request, create=True)
         price = variant.price if variant else product.price
         cart_item, created = CartItem.objects.get_or_create(
             cart=cart,
@@ -182,7 +204,9 @@ class AddToCartAPIView(APIView):
         )
 
         if not created:
-            if quantity > 1:
+            if cart_item.is_deleted or not cart_item.is_active:
+                cart_item.quantity = quantity          # removed earlier: start again, don't add to the old qty
+            elif quantity > 1:
                 # Set the quantity directly
                 cart_item.quantity = quantity
             else:
@@ -200,10 +224,8 @@ class CartDetailAPIView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        if request.user.is_authenticated:
-            cart = Cart.objects.filter(user=request.user, is_active=True).select_related("items")
-        else:
-            cart = Cart.objects.filter( session_key=request.session.session_key, is_active=True ).select_related("items")
+        from Web import guest
+        cart = guest.get_cart(request)
 
         if not cart:
             return Response({"items": []})
@@ -301,28 +323,10 @@ def MyCart(request):
     return render(request, "Web/cart.html", context)
 
 def cart_drawer(request):
-
-    if request.user.is_authenticated:
-        cart = Cart.objects.filter(
-            user=request.user,
-            is_active=True
-        ).prefetch_related(
-            "items",
-            "items__product",
-            "items__variant",
-            "items__product__images"
-        ).first()
-
-    else:
-        cart = Cart.objects.filter(
-            session_key=request.session.session_key,
-            is_active=True
-        ).prefetch_related(
-            "items",
-            "items__product",
-            "items__variant",
-            "items__product__images"
-        ).first()
+    from Web import guest
+    own = guest.get_cart(request)
+    cart = (Cart.objects.filter(pk=own.pk).prefetch_related(
+        "items", "items__product", "items__variant", "items__product__images").first() if own else None)
     shipping_total = Decimal(0)
     additional_total = Decimal(0)
     subtotal = Decimal(0)
@@ -563,12 +567,9 @@ class RemoveCartItemAPIView(APIView):
             )
 
         # Only items in the caller's own cart (was: any cart item by id).
-        if request.user.is_authenticated:
-            carts = Cart.objects.filter(user=request.user)
-        elif request.session.session_key:
-            carts = Cart.objects.filter(session_key=request.session.session_key, user__isnull=True)
-        else:
-            carts = Cart.objects.none()
+        from Web import guest
+        own = guest.get_cart(request)
+        carts = Cart.objects.filter(pk=own.pk) if own else Cart.objects.none()
         cart_item = get_object_or_404(
             CartItem,
             id=item_id,
@@ -681,21 +682,27 @@ def OrderSuccess(request):
 class AddressAPIView(APIView):
     authentication_classes = [SessionAuthentication]
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]   # guests (guest checkout): addresses belong to the browser session
 
     def post(self, request):
         """
         Create new address
         """
+        denied = guest_guard(request)
+        if denied is not None:
+            return denied
+        from Web import guest
         serializer = AddressSerializer(data=request.data)
 
         if serializer.is_valid():
             if serializer.validated_data.get("is_default"):
-                Address.objects.filter(
-                    user=request.user
-                ).update(is_default=False)
+                Address.objects.filter(guest.address_q(request)).update(is_default=False)
 
-            address = serializer.save(user=request.user)
+            if request.user.is_authenticated:
+                address = serializer.save(user=request.user)
+            else:
+                address = serializer.save(user=None, session_key=guest.session_key(request))
+                guest.remember_address(request, address)
 
             return Response(
                 {
@@ -711,7 +718,11 @@ class AddressAPIView(APIView):
         """
         Update existing address
         """
-        address = get_object_or_404(Address, id=pk, user=request.user)
+        denied = guest_guard(request)
+        if denied is not None:
+            return denied
+        from Web import guest
+        address = get_object_or_404(Address.objects.filter(guest.address_q(request)), id=pk)
 
         serializer = AddressSerializer(
             address, data=request.data, partial=True
@@ -734,7 +745,8 @@ class AddressAPIView(APIView):
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     def get(self, request, pk):
-        adss = get_object_or_404(Address, pk=pk, user=request.user)
+        from Web import guest
+        adss = get_object_or_404(Address.objects.filter(guest.address_q(request)), pk=pk)
 
         return Response({
             "id": adss.id,
@@ -754,7 +766,6 @@ class AddressAPIView(APIView):
 
 from django.contrib.auth.decorators import login_required
 
-@login_required
 def OrderConfirmation(request):
     """
     /order-confirmation/?order_id=<id>
@@ -769,9 +780,12 @@ def OrderConfirmation(request):
             "items__product__images",
             "items__variant",
         ),
-        id=order_id,
-        user=request.user,
+        id=order_id if str(order_id or "").isdigit() else 0,
     )
+    from Web import guest
+    if not guest.owns_order(request, order):      # account owner, or the guest's own browser session
+        from django.http import Http404
+        raise Http404
  
     context = {
         "order": order,
@@ -797,9 +811,12 @@ from django.urls import reverse
 from shanzeeecommerce import settings
 class PlaceOrderAPIView(APIView):
     authentication_classes = [SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]   # guests: guest_guard()
  
     def post(self, request):
+        denied = guest_guard(request)
+        if denied is not None:
+            return denied
         serializer = PlaceOrderSerializer(
             data=request.data,
             context={"request": request},
@@ -817,11 +834,13 @@ class PlaceOrderAPIView(APIView):
             )
  
         pricing = serializer.pricing
+        from Web import guest
+        guest.remember_order(request, order)     # guests: lets this browser open the confirmation page
  
         # -------------------------------------------------
-        # ORDER NOTIFICATION
+        # ORDER NOTIFICATION (account holders only; guests get the e-mail)
         # -------------------------------------------------
-        notification = Notification.objects.create(
+        notification = None if order.user_id is None else Notification.objects.create(
             title="Order Placed Successfully",
             message=(
                 f"Your order #{order.id} has been placed successfully. "
@@ -833,11 +852,12 @@ class PlaceOrderAPIView(APIView):
             order=order,
         )
  
-        NotificationRecipient.objects.create(
-            notification=notification,
-            user=request.user,
-            is_read=False,
-        )
+        if notification is not None:
+            NotificationRecipient.objects.create(
+                notification=notification,
+                user=request.user,
+                is_read=False,
+            )
         # Emails go out in the background after the order is committed
         # (online orders get their confirmation once payment succeeds).
         from Web.order_emails import queue_order_placed
@@ -1053,11 +1073,12 @@ from django.db.models import Q, F
 from products.models import Product, ProductVariant, Category, Brand
 from django.db.models import Count
 def product_list(request):
-    products = Product.objects.filter(status='active', visible_individually=True)
-    categories = Category.objects.annotate(
-        product_count=Count('products', filter=Q(products__status='active', products__visible_individually=True))
+    products = Product.objects.filter(status='active', visible_individually=True, is_deleted=False)
+    categories = Category.objects.filter(is_deleted=False, is_active=True).annotate(
+        product_count=Count('products', filter=Q(products__status='active', products__visible_individually=True,
+                                                   products__is_deleted=False))
     ).filter(product_count__gt=0)
-    brands = Brand.objects.all()
+    brands = Brand.objects.filter(is_deleted=False, is_active=True)
 
     # ===== Filters =====
     category_id = request.GET.get('category')
@@ -1206,18 +1227,8 @@ from django.db.models import Sum
 class UserCartCountAPIView(APIView):
 
     def get(self, request):
-        if request.user.is_authenticated:
-            cart = Cart.objects.filter(
-                user=request.user,
-                is_active=True,
-                is_deleted=False
-            ).first()
-        else:
-            cart = Cart.objects.filter(
-                session_key=request.session.session_key,
-                is_active=True,
-                is_deleted=False
-            ).first()
+        from Web import guest
+        cart = guest.get_cart(request)
 
         cart_products_count = 0
 
@@ -1318,10 +1329,11 @@ def get_messages(request, product_id):
         ]
     })
 def get_cat(request):
-    categories = Category.objects.annotate(
+    categories = Category.objects.filter(is_active=True, is_deleted=False).annotate(
         product_count=Count(
             'products',
-            filter=Q(products__status='active',products__is_active=True, products__visible_individually=True)
+            filter=Q(products__status__in=['active', 'featured'], products__is_active=True,
+                     products__is_deleted=False, products__visible_individually=True)
         )
     ).filter(product_count__gt=0)
 
@@ -1330,6 +1342,8 @@ def get_cat(request):
         data.append({
             "id": c.id,
             "name": c.name,
+            "slug": c.slug,
+            "url": c.get_absolute_url(),          # /category/<slug>/ (no ids in links)
             "product_count": c.product_count
         })
 

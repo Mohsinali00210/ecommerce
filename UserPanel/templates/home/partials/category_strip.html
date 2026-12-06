@@ -90,7 +90,7 @@
         <div class="cat-strip-group">
 
             {% for category in categories %}
-                <a href="/search-products/?category={{ category.id }}"
+                <a href="{{ category.get_absolute_url }}"
                         class="cat-circle-item"
                         title="{{ category.name }}">
 
@@ -113,7 +113,7 @@
 
         <div class="cat-strip-group" aria-hidden="true">
             {% for category in categories %}
-                <a href="/search-products/?category={{ category.id }}"
+                <a href="{{ category.get_absolute_url }}"
                    class="cat-circle-item"
                    title="{{ category.name }}"
                    tabindex="-1">

@@ -37,6 +37,7 @@
             </div>
           {% elif item_charge > 0 %}Shipping: <strong>RS {{ item_charge|floatformat:2 }}</strong>
           {% else %}Shipping: <span class="text-muted-custom">calculated at checkout</span>{% endif %}
+          {% if note.tax_percent and note.kind != "free_threshold" %}<span class="text-muted-custom">+ {{ note.tax_percent|floatformat:"-2" }}% tax on shipping</span>{% endif %}
         </div>
         {% if threshold %}
         <div class="sz-ship-hint text-muted-custom{% if note.kind == 'free_threshold' %} d-none{% endif %}">

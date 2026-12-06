@@ -805,14 +805,14 @@ body{
         <div class="zoom-result" id="zoomResult"></div>
           <div class="row g-2">
             {% for image in images %}
-              <div class="col-3">
+              <div class="col-1">
                 <div class="pdp-thumb {% if forloop.first %}active{% endif %}" data-full="{{ image.image.url }}">
                   <img src="{{ image.image.url }}" class="w-100 h-100" style="object-fit:cover" alt="{{ product.name }} view {{ forloop.counter }}">
                 </div>
               </div>
             {% endfor %}
             {% if product.video_url %}
-              <div class="col-3">
+              <div class="col-1">
                 <div class="pdp-thumb position-relative" data-bs-toggle="modal" data-bs-target="#videoModal">
                   <img src="{{ images.0.image.url }}" class="w-100 h-100" style="object-fit:cover" alt="Product video thumbnail">
                   <div class="play-video-btn"><span class="circle"><i class="bi bi-play-fill"></i></span></div>
@@ -954,6 +954,15 @@ body{
             <button type="button" data-qty-step="-1">−</button>
             <input type="text" id="pdpQty" readonly value="1">
             <button type="button" data-qty-step="1">+</button>
+          </div>
+          <!-- total for the chosen quantity, and the saving (same rule as the cart) -->
+          <div class="small mt-2" id="pdpTotalBox" aria-live="polite"
+               data-min-qty="{{ promo_min_qty|default:0 }}"
+               data-price="{{ pricing.price|default:product.price|floatformat:2 }}"
+               data-final="{{ pricing.final|default:product.price|floatformat:2 }}">
+            <span>Total: <strong id="pdpTotal"></strong></span>
+            <span class="text-success ms-2 d-none" id="pdpSavedWrap"><i class="bi bi-tag-fill me-1"></i>You save <strong id="pdpSaved"></strong></span>
+            <div class="text-muted-custom d-none" id="pdpMinNote"></div>
           </div>
         </div>
 
@@ -1297,7 +1306,7 @@ body{
 
         add(id, qty = 1, buyNow = false) {
             
-            if (!requireLogin()) return;
+            if (!requireCartAccess()) return;
             const v = getMatchingVariant();
             if (!PREORDER_ONLY && (!v || Number(v.stock) < qty)) {
                 window.showToast && window.showToast("Selected quantity is not available.", "danger");
@@ -1766,9 +1775,38 @@ body{
     // UPDATE VARIANT
     // =========================================================
     
+    // Total for the chosen quantity + saving. A promotion with a minimum quantity only applies
+    // from that quantity (same rule as the cart: UserPanel/views.py promo_for_qty).
+    function updatePdpTotal() {
+        const box = document.getElementById("pdpTotalBox");
+        if (!box) return;
+        const qty = Math.max(1, parseInt((document.getElementById("pdpQty") || {}).value) || 1);
+        const v = (typeof getMatchingVariant === "function") ? getMatchingVariant() : null;
+        const list = v ? Number(v.price) : parseFloat(box.dataset.price) || 0;
+        let unit = v ? Number(v.final_price) : parseFloat(box.dataset.final) || list;
+        const minQty = parseInt(box.dataset.minQty) || 0;
+        const note = document.getElementById("pdpMinNote");
+        if (minQty > 1 && qty < minQty && unit < list) {
+            note.textContent = `Buy ${minQty} or more to get the offer price (RS ${unit.toFixed(2)} each).`;
+            note.classList.remove("d-none");
+            unit = list;
+        } else {
+            note.classList.add("d-none");
+        }
+        const fmt = (n) => "RS " + n.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById("pdpTotal").textContent = fmt(unit * qty);
+        const saved = Math.max(0, (list - unit) * qty);
+        document.getElementById("pdpSaved").textContent = fmt(saved);
+        document.getElementById("pdpSavedWrap").classList.toggle("d-none", saved <= 0.004);
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", updatePdpTotal);
+    else setTimeout(updatePdpTotal, 0);
+
     function updateSelectedVariant() {
 
         const variant = getMatchingVariant();
+        setTimeout(updatePdpTotal, 0);
+        if (variant && variant.id && window.szAnalytics) window.szAnalytics.variant({{ product.id }}, variant.id);
 
         // Product has variants but selected combination doesn't exist
         if (!variant) {

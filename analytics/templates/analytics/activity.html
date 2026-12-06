@@ -1,0 +1,21 @@
+{% extends "analytics/_layout.html" %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Activity & security log" subtitle="Sign-ups, logins (and failed attempts), logouts, password changes, add to cart, wishlist and orders, with IP, device and approximate location." show_search=True search_hint="e-mail, IP, city" %}
+
+<div class="d-flex flex-wrap gap-2 mb-3 d-print-none">
+  <a href="?{{ r.query }}" class="btn btn-sm {% if not f_action and not flagged %}btn-dark{% else %}btn-outline-secondary{% endif %}">All</a>
+  <a href="?{{ r.query }}&flagged=1" class="btn btn-sm {% if flagged %}btn-warning{% else %}btn-outline-warning{% endif %}"><i class="bi bi-flag me-1"></i>Flagged ({{ summary.flagged }})</a>
+  {% for x in summary.by_action %}<a href="?{{ r.query }}&action={{ x.action }}" class="btn btn-sm {% if f_action == x.action %}btn-dark{% else %}btn-outline-secondary{% endif %}">{{ x.action }} ({{ x.n }})</a>{% endfor %}
+</div>
+
+<div class="card">
+  {% include "analytics/_activity_rows.html" with rows=page %}
+  {% if page.paginator.num_pages > 1 %}<div class="card-footer small d-print-none">Page {{ page.number }} of {{ page.paginator.num_pages }}
+    {% if page.has_previous %}<a class="ms-2" href="?{{ r.query }}&action={{ f_action }}&q={{ q|urlencode }}{% if flagged %}&flagged=1{% endif %}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    {% if page.has_next %}<a class="ms-2" href="?{{ r.query }}&action={{ f_action }}&q={{ q|urlencode }}{% if flagged %}&flagged=1{% endif %}&page={{ page.next_page_number }}">Next</a>{% endif %}</div>{% endif %}
+</div>
+<div class="small text-muted mt-2">
+  Flags: <b>many_failed_logins_from_ip</b> (5+ failed logins in 15 min), <b>new_device</b> / <b>new_country</b> (first login from this browser / country for the account).
+  Staff sign-ins and admin actions stay in <a href="{% url 'admin_logs' %}">System logs</a>.
+</div>
+{% endblock %}

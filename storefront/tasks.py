@@ -36,3 +36,9 @@ def merchant_sync_all(user_id=None):
     from .merchant import sync_all
     user = get_user_model().objects.filter(pk=user_id).first() if user_id else None
     sync_all(user=user)
+
+
+@shared_task(ignore_result=True, autoretry_for=(Exception,), retry_backoff=30, max_retries=3)
+def meta_send_event(event):
+    from .meta import send_capi
+    send_capi([event])

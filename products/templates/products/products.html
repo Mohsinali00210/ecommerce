@@ -94,6 +94,10 @@
                         <a href="{% url 'product_edit' item.id %}" class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-pencil-square"></i> Edit
                         </a>
+                        <button type="button" class="btn btn-sm btn-outline-danger" title="Delete product"
+                                data-delete-product="{{ item.id }}" data-name="{{ item.name }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
                     </td>
                 </tr>
                 {% empty %}
@@ -106,4 +110,20 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Delete (soft): hidden from the shop, search, feeds and this list; orders keep their history.
+document.addEventListener("click", async function (e) {
+  const btn = e.target.closest("[data-delete-product]");
+  if (!btn) return;
+  const ok = await Admin.confirm({ title: `Delete “${btn.dataset.name}”?`,
+    text: "The product disappears from the shop, search, Google / Meta feeds and this list. Past orders keep it.",
+    confirmText: "Delete" });
+  if (!ok) return;
+  const res = await Admin.api(`/Adminpanel/Products/api/v1/products/${btn.dataset.deleteProduct}/`, { method: "DELETE" });
+  if (res.ok) { Admin.toast("Product deleted.", "success"); btn.closest("tr").remove(); }
+});
+</script>
 {% endblock %}

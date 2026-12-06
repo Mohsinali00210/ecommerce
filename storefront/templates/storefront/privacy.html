@@ -1,0 +1,103 @@
+{% extends "base2.html" %}
+{% block body_class %}theme-account{% endblock %}
+{% block content %}
+<section class="py-4 border-bottom" style="border-color:var(--border) !important;">
+  <div class="container-xl">
+    <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small">
+      <li class="breadcrumb-item"><a href="{% url 'home:home' %}">Home</a></li>
+      <li class="breadcrumb-item active">Privacy Policy</li>
+    </ol></nav>
+    <h1 class="font-display mb-0 sz-title"><span class="sz-title-ico"><i class="bi bi-shield-lock"></i></span><span>Privacy Policy</span></h1>
+    {% if version %}<div class="small text-muted-custom mt-1">Version {{ version }}</div>{% endif %}
+  </div>
+</section>
+
+<section class="py-5">
+  <div class="container-xl" style="max-width:860px">
+    <p>This policy explains what {{ s.site_name }} ("we") collects when you visit our website, create an account or place an order, why, who we share it with, and how long we keep it.</p>
+
+    <h2 class="h5 mt-4">1. Information you give us</h2>
+    <ul>
+      <li><b>Account:</b> your name, e-mail address, phone number and password (stored encrypted, never readable by us).</li>
+      <li><b>Orders:</b> delivery and billing addresses, phone number, the items you buy, payment method and order history.</li>
+      <li><b>Support:</b> messages, tickets, reviews and questions you send us, and files you attach (for example a bank-transfer receipt).</li>
+      <li><b>Wallet withdrawals:</b> the account title and account / mobile number you ask us to pay into.</li>
+    </ul>
+
+    <h2 class="h5 mt-4">2. Information collected automatically</h2>
+    <ul>
+      <li><b>Visits:</b> pages and products you view, how long you stay, items you add to your cart or wishlist, and the page that sent you to us.</li>
+      <li><b>Device:</b> your IP address, browser, operating system, device type and browser language.</li>
+      <li><b>Approximate location:</b> country, region and city worked out from your IP address. This is approximate and is never used as your address.</li>
+      <li><b>Security records:</b> when you sign up, sign in (including failed attempts), sign out, change your password or place an order, we record the IP address, device and approximate location, to protect your account and to prevent fraud and payment disputes.</li>
+    </ul>
+    <p>We cannot see your device's MAC address or other hardware identifiers; websites don't receive them.</p>
+
+    <h2 class="h5 mt-4">3. Cookies</h2>
+    <ul>
+      <li><b>Essential:</b> keep you signed in, remember your cart and protect forms (session and security cookies).</li>
+      <li><b>Analytics (our own):</b> <code>sz_vid</code> (a random visitor id, up to 2 years) and <code>sz_sid</code> (the current visit, a few hours). They stay on our website and are not shared.</li>
+      {% if meta_on %}<li><b>Advertising (Meta):</b> <code>_fbp</code> and <code>_fbc</code>, set by the Meta Pixel (see section 5).</li>{% endif %}
+      {% if analytics_ga %}<li><b>Google Analytics:</b> <code>_ga</code> cookies that measure how the site is used.</li>{% endif %}
+    </ul>
+    {% if a.respect_dnt %}<p>If your browser sends a <em>Do Not Track</em> or <em>Global Privacy Control</em> signal, we don't record your visits for analytics{% if meta_on %} and don't send them to Meta{% endif %}.</p>{% endif %}
+
+    <h2 class="h5 mt-4">4. How we use your information</h2>
+    <ul>
+      <li>To process and deliver your orders, take payment, handle returns and refunds, and send order updates.</li>
+      <li>To run your account, wallet and withdrawals, and to answer your messages.</li>
+      <li>To keep the shop and your account secure and to detect fraud.</li>
+      <li>To understand which pages and products are popular and improve the shop.</li>
+      {% if meta_on %}<li>To measure and improve our adverts on Facebook and Instagram.</li>{% endif %}
+      <li>To meet legal, tax and accounting obligations.</li>
+    </ul>
+
+    {% if meta_on %}
+    <h2 class="h5 mt-4">5. Meta Pixel{% if meta_capi %} and Conversions API{% endif %}</h2>
+    <p>We use the <b>Meta Pixel</b>{% if meta_capi %} and Meta's <b>Conversions API</b>{% endif %} to measure the results of our adverts on Facebook and Instagram and to show our ads to people who may be interested. They send Meta (Meta Platforms Ireland Ltd. / Meta Platforms, Inc.) information about your visit and purchases:</p>
+    <ul>
+      <li>the pages you visit, products you view, items you add to your cart, when you start checkout and the purchases you make (product codes, quantities, order number and value);</li>
+      <li>your IP address, browser details and the Meta cookies above;</li>
+      <li>if you are signed in or place an order: your e-mail address, phone number, name, city and customer number, which we convert into an irreversible code (hashed) before sending.</li>
+    </ul>
+    <p>Meta uses this under its own <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener">Privacy Policy</a>. You can control the ads you see in your
+      <a href="https://accountscenter.facebook.com/ads" target="_blank" rel="noopener">Meta ad preferences</a>, and you can block the Meta cookies in your browser settings.</p>
+    {% endif %}
+
+    <h2 class="h5 mt-4">{% if meta_on %}6{% else %}5{% endif %}. Who we share it with</h2>
+    <ul>
+      <li><b>Couriers</b> (for example Leopards Courier): your name, phone and delivery address, to deliver your order.</li>
+      {% if gateways %}<li><b>Payment providers</b> ({{ gateways|join:", " }}): what they need to take your payment. We never see or store your full card number.</li>{% endif %}
+      <li><b>IP location service:</b> your IP address, to estimate the country and city. The result is stored so each address is looked up rarely.</li>
+      {% if meta_on %}<li><b>Meta</b>: as described in section 5.</li>{% endif %}
+      {% if google_on %}<li><b>Google</b>: our product catalogue{% if analytics_ga %}, and usage statistics through Google Analytics{% endif %}.</li>{% endif %}
+      <li><b>Authorities</b>, when the law requires it.</li>
+    </ul>
+    <p>We don't sell your personal information.</p>
+
+    <h2 class="h5 mt-4">{% if meta_on %}7{% else %}6{% endif %}. How long we keep it</h2>
+    <ul>
+      <li><b>Orders and invoices:</b> as long as tax and accounting law requires.</li>
+      {% if a.ip_retention_days %}<li><b>IP addresses</b> in visit and security records are shortened (the last part removed) after {{ a.ip_retention_days }} days.</li>{% endif %}
+      {% if a.data_retention_days %}<li><b>Visit and product-view records:</b> deleted after {{ a.data_retention_days }} days.</li>{% endif %}
+      {% if a.activity_retention_days %}<li><b>Security and order records</b> (sign-ins, order IP and device): deleted after {{ a.activity_retention_days }} days.</li>{% endif %}
+      <li><b>Your account:</b> until you ask us to close it.</li>
+    </ul>
+
+    <h2 class="h5 mt-4">{% if meta_on %}8{% else %}7{% endif %}. Your choices and rights</h2>
+    <p>You can see and update your details in your account. You can ask us for a copy of your information, to correct it, or to delete your account and visit records{% if meta_on %}, and you can opt out of Meta advertising measurement{% endif %}. We may need to keep order records the law requires.
+      Contact us using the details below; we answer within 30 days.</p>
+
+    <h2 class="h5 mt-4">{% if meta_on %}9{% else %}8{% endif %}. Security</h2>
+    <p>The site uses HTTPS. Passwords are encrypted, payment and courier keys are stored encrypted, bank receipts are kept out of public reach, and only authorised staff can see customer and visitor records. Their access is logged.</p>
+
+    <h2 class="h5 mt-4">{% if meta_on %}10{% else %}9{% endif %}. Contact</h2>
+    <p>{{ s.site_name }}{% if s.street_address %}, {{ s.street_address }}{% endif %}{% if s.city %}, {{ s.city }}{% endif %}<br>
+      {% if s.email %}E-mail: <a href="mailto:{{ s.email }}">{{ s.email }}</a><br>{% endif %}
+      {% if s.phone %}Phone: {{ s.phone }}<br>{% endif %}
+      Or use our <a href="{% url 'home:Contact' %}">contact page</a>.</p>
+
+    <p class="small text-muted-custom mt-4">We may update this policy; the version at the top changes when we do.</p>
+  </div>
+</section>
+{% endblock %}

@@ -230,6 +230,9 @@
               <div class="d-flex justify-content-between small text-muted-custom mb-1">
                 <span>Shipping</span><span>Rs. {{ order.shipping_charges|floatformat:2 }}</span>
               </div>
+              {% if order.shipping_tax %}<div class="d-flex justify-content-between small text-muted-custom mb-1">
+                <span>Shipping tax</span><span>Rs. {{ order.shipping_tax|floatformat:2 }}</span>
+              </div>{% endif %}
               <div class="d-flex justify-content-between fw-semibold fs-5 mt-2">
                 <span>Total</span><span>Rs. {{ order.total_amount|floatformat:2 }}</span>
               </div>

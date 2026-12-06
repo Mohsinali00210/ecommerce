@@ -180,10 +180,10 @@ class PaymentTests(Base):
         self.session_items(c)
         page = c.get(reverse("home:MyCheckoutPage")).content.decode()
         self.assertIn('value="cod"', page)
-        self.assertNotIn('value="online"', page)
+        self.assertNotIn('value="online:', page)
         self.enable_safepay()
         page = c.get(reverse("home:MyCheckoutPage")).content.decode()
-        self.assertIn('value="online"', page)
+        self.assertIn('value="online:safepay"', page)      # one option per active gateway
 
     def safepay_flow(self):
         self.enable_safepay()

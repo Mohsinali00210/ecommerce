@@ -1,0 +1,16 @@
+{% load analytics_tags %}
+<div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+  <thead class="table-light"><tr><th class="ps-3">When</th><th>Action</th><th>Customer</th><th>IP</th><th>Location (approx.)</th><th>Device</th><th class="pe-3">Flags</th></tr></thead>
+  <tbody>{% for a in rows %}
+    <tr{% if a.risk_flags %} class="table-warning"{% endif %}>
+      <td class="ps-3 text-nowrap">{{ a.created_at|date:"d M H:i:s" }}</td>
+      <td><span class="badge {% if a.action == 'login_failed' %}bg-danger{% elif a.action == 'order_placed' %}bg-success{% elif a.action == 'signup' %}bg-primary{% else %}bg-light text-dark border{% endif %}">{{ a.action }}</span>
+        {% if a.details %}<details class="d-inline"><summary class="text-muted d-inline">details</summary><pre class="small mb-0" style="white-space:pre-wrap">{{ a.details|pprint }}</pre></details>{% endif %}</td>
+      <td>{{ a.user.email|default:a.username|default:"-" }}</td>
+      <td class="an-mono">{% if a.ip_address %}<a href="{% url 'analytics_ip' a.ip_address %}">{{ a.ip_address|ipshow:full_ip }}</a>{% endif %}{% if a.forwarded_for %} <i class="bi bi-diagram-2 text-muted" title="Via proxy: {{ a.forwarded_for }}"></i>{% endif %}</td>
+      <td>{{ a.city }}{% if a.city and a.country_code %}, {% endif %}{{ a.country_code }}</td>
+      <td title="{{ a.user_agent }}">{{ a.device }} &middot; {{ a.browser }} &middot; {{ a.operating_system }}</td>
+      <td class="pe-3">{% for f in a.risk_flags %}<span class="badge bg-warning text-dark an-flag">{{ f }}</span> {% endfor %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No activity.</td></tr>{% endfor %}</tbody>
+</table></div>

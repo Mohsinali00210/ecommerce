@@ -518,6 +518,10 @@
                                            href="${courierBookBase.replace('/0/', '/' + item.id + '/')}">
                                             <i class="bi bi-truck"></i>
                                         </a>
+                                        <button class="btn btn-outline-danger btn-sm" title="Delete order" type="button"
+                                                data-delete-order="${item.id}" data-number="${item.order_number}">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
                                     </td>
                                 </tr>
                             `;
@@ -540,4 +544,17 @@
 {% block extra_js %}
        
 
-            {% endblock %}
+            <script>
+// Delete (soft): the order leaves the lists and reports; nothing is erased and stock is unchanged.
+document.addEventListener("click", async function (e) {
+  const btn = e.target.closest("[data-delete-order]");
+  if (!btn) return;
+  const ok = await Admin.confirm({ title: `Delete order #${btn.dataset.number}?`,
+    text: "It disappears from the order lists. Stock is not changed: cancel the order first if its items should go back on sale.",
+    confirmText: "Delete" });
+  if (!ok) return;
+  const res = await Admin.api(`/Adminpanel/Products/Orders/${btn.dataset.deleteOrder}/delete/`, { method: "POST" });
+  if (res.ok) { Admin.toast("Order deleted.", "success"); btn.closest("tr").remove(); }
+});
+</script>
+{% endblock %}

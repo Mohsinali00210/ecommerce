@@ -45,12 +45,12 @@
 
                 <p style="margin:4px 0;font-size:13px;">
                     <strong>Customer:</strong>
-                    {{ order.user.full_name|default:"Customer" }}
+                    {{ order.customer_name|default:"Customer" }}{% if order.is_guest_order %} (guest){% endif %}
                 </p>
 
                 <p style="margin:4px 0;font-size:13px;">
                     <strong>Email:</strong>
-                    {{ order.user.email }}
+                    {{ order.customer_email|default:order.customer_phone }}
                 </p>
 
                 <p style="margin:4px 0;font-size:13px;">
@@ -126,6 +126,7 @@
                             {% endif %}
                         </td>
                     </tr>
+                    {% if order.shipping_tax %}<tr><td>Shipping tax</td><td align="right">RS {{ order.shipping_tax|floatformat:2 }}</td></tr>{% endif %}
 
                     <tr>
                         <td style="font-weight:bold;font-size:17px;">

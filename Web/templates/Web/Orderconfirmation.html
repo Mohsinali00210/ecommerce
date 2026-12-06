@@ -43,12 +43,12 @@
           <aside class="sz-guide compact" data-guide="order-confirmation" aria-label="Your order is confirmed">
             <div class="sz-guide-head">
               <span class="sz-guide-ico"><i class="bi bi-bag-check-fill"></i></span>
-              <h2 class="sz-guide-title">Thank you, {{ order.user.full_name }}<small>Your order has been placed successfully</small></h2>
+              <h2 class="sz-guide-title">Thank you, {{ order.customer_name|default:"" }}<small>Your order has been placed successfully</small></h2>
             </div>
             <div class="sz-guide-body"><div>
               <ul class="sz-tips">
-                {% if order.user.email %}
-                <li><i class="bi bi-envelope-fill"></i><span>A confirmation email has been sent to <b>{{ order.user.email }}</b>.</span></li>
+                {% if order.customer_email %}
+                <li><i class="bi bi-envelope-fill"></i><span>A confirmation email has been sent to <b>{{ order.customer_email }}</b>.</span></li>
                 {% endif %}
                 <li><i class="bi bi-hash"></i><span>Save your order number <b>{{ order.order_number }}</b> to track it anytime.</span></li>
                 <li><i class="bi bi-telephone-fill"></i><span>Keep your phone nearby — the courier may call on delivery day.</span></li>
@@ -118,6 +118,9 @@
                   <span>Shipping</span>
                   <span>{% if order.shipping_charges == 0 %}Free{% else %}RS {{ order.shipping_charges|floatformat:2 }}{% endif %}</span>
                 </div>
+                {% if order.shipping_tax %}<div class="d-flex justify-content-between small mt-1">
+                  <span>Shipping tax</span><span>RS {{ order.shipping_tax|floatformat:2 }}</span>
+                </div>{% endif %}
                 <div class="d-flex justify-content-between fw-semibold mt-2 pt-2 border-top" style="border-color:var(--border) !important;">
                   <span>Total</span><span>RS {{ order.total_amount|floatformat:2 }}</span>
                 </div>

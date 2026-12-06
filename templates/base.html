@@ -49,6 +49,21 @@
     <a href="#reportsSubmenu" data-bs-toggle="collapse" class="collapsed" aria-expanded="false">
       <i class="bi bi-bar-chart-line"></i><span class="menu-text">Reports</span><i class="bi bi-chevron-down caret-icon"></i>
     </a>
+    <a href="#analyticsSubmenu" data-bs-toggle="collapse" class="collapsed" aria-expanded="false">
+      <i class="bi bi-activity"></i><span class="menu-text">Analytics</span><i class="bi bi-chevron-down caret-icon"></i>
+    </a>
+    <div class="collapse" id="analyticsSubmenu">
+      <a href="{% url 'analytics_visitors' %}">Visitors &amp; traffic</a>
+      <a href="{% url 'analytics_products' %}">Products</a>
+      <a href="{% url 'analytics_pages' %}">Pages</a>
+      <a href="{% url 'analytics_geo' %}">Locations map</a>
+      {% if "view_visitor_ips" in admin_perms %}
+      <a href="{% url 'analytics_ips' %}">IP history</a>
+      <a href="{% url 'analytics_activity' %}">Activity &amp; security</a>
+      <a href="{% url 'analytics_orders' %}">Order audit</a>
+      {% endif %}
+      {% if "manage_settings" in admin_perms %}<a href="{% url 'analytics_settings' %}">Privacy settings</a>{% endif %}
+    </div>
     <div class="collapse" id="reportsSubmenu">
       <a href="{% url 'sales_report' %}">Sales</a>
       <a href="{% url 'revenue_profit' %}">Revenue &amp; profit</a>
@@ -125,6 +140,7 @@
       <a href="{% url 'topbar_manage' %}">Top bar</a>
       <a href="{% url 'storefront_home_features' %}">Home page features</a>
       <a href="{% url 'storefront_seo' %}">SEO &amp; search engines</a>
+      <a href="{% url 'storefront_meta' %}">Meta Pixel &amp; Conversions API</a>
       <a href="{% url 'picture-page' %}" id="PictureButtonLink">Pictures</a>
       {% endif %}
       {% if "view_customers" in admin_perms %}

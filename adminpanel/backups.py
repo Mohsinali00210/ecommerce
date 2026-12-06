@@ -86,8 +86,10 @@ def create_backup(kind="manual", user=None, include_media=True, note=""):
     try:
         with tempfile.TemporaryDirectory() as tmp:
             data_path = Path(tmp) / "data.json"
-            call_command("dumpdata", natural_foreign=True, natural_primary=True, use_base_manager=True,
-                         exclude=EXCLUDE, output=str(data_path), verbosity=0)
+            # Always UTF-8 (dumpdata's own output= uses the OS default: cp1252 on Windows)
+            with open(data_path, "w", encoding="utf-8") as out:
+                call_command("dumpdata", natural_foreign=True, natural_primary=True, use_base_manager=True,
+                             exclude=EXCLUDE, stdout=out, verbosity=0)
             with open(data_path, "rb") as f:
                 records = len(json.load(f))
             manifest = {
@@ -208,10 +210,24 @@ def restore_backup(backup, user=None, restore_media=True):
             with zf.open("data.json") as src, open(data_path, "wb") as out:
                 shutil.copyfileobj(src, out)
             with transaction.atomic():
+                if connection.vendor == "postgresql":
+                    # Run any foreign-key checks still pending in this transaction, otherwise
+                    # PostgreSQL refuses to TRUNCATE; then defer again for loaddata.
+                    with connection.cursor() as cur:
+                        cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
                 call_command("flush", interactive=False, verbosity=0)
+                if connection.vendor == "postgresql":
+                    with connection.cursor() as cur:
+                        cur.execute("SET CONSTRAINTS ALL DEFERRED")
                 call_command("loaddata", str(data_path), verbosity=0)
                 Backup.objects.all().delete()
+                # the admin who made a backup may not exist in the restored data (e.g. the one
+                # restoring now, created after the old backup): keep the row, drop the link
+                from django.contrib.auth import get_user_model
+                users = set(get_user_model().objects.values_list("pk", flat=True))
                 for row in keep:
+                    if row.get("created_by_id") not in users:
+                        row["created_by_id"] = None
                     Backup.objects.create(**row)
             files = 0
             if restore_media and manifest.get("includes_media"):

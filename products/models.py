@@ -25,8 +25,25 @@ from django.utils import timezone
 
 #     class Meta:
 #         verbose_name_plural = "Categories"
+
+
+def unique_slug(model, name, pk=None, field="slug", fallback="item"):
+    """URL name from `name` (works for Urdu too); adds -2, -3... when it's taken."""
+    from django.utils.text import slugify
+    base = (slugify(name or "", allow_unicode=True) or fallback)[:110].strip("-") or fallback
+    slug, n = base, 2
+    qs = model._default_manager.all()
+    if pk:
+        qs = qs.exclude(pk=pk)
+    while qs.filter(**{field: slug}).exists():
+        slug = f"{base}-{n}"
+        n += 1
+    return slug
+
 class Category(models.Model):
     name = models.CharField(max_length=100)
+    slug = models.SlugField(max_length=120, unique=True, blank=True, allow_unicode=True,
+                            help_text="Used in the URL /category/<slug>/ (made from the name when empty)")
     parent = models.ForeignKey(
         'Category',
         on_delete=models.CASCADE,
@@ -52,6 +69,15 @@ class Category(models.Model):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug(Category, self.name, self.pk, fallback="category")
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+        return reverse("home:category-products", args=[self.slug])
 
 
 class Attribute_Types(models.Model):
@@ -146,6 +172,8 @@ from django.conf import settings
 
 class Brand(models.Model):
     name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=120, unique=True, blank=True, allow_unicode=True,
+                            help_text="Used in the URL /brand/<slug>/ (made from the name when empty)")
     # The logo field stores the file path
     logo = models.ImageField(upload_to='brands/logos/', blank=True, null=True)
     website = models.URLField(max_length=200, blank=True, null=True)
@@ -177,6 +205,15 @@ class Brand(models.Model):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug(Brand, self.name, self.pk, fallback="brand")
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+        return reverse("home:brand-products", args=[self.slug])
 
 
 

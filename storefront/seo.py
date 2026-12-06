@@ -22,7 +22,7 @@ PRIVATE_URL_NAMES = {
     "change-password", "user-wallet", "user-address", "ContactHistory", "TicketDetail", "notifications",
     "all-notifications", "user-withdraw", "wish-to-buy", "user-transactions", "checkout-shipping-quote",
 }
-PRIVATE_PREFIXES = ("/Adminpanel/", "/admin/", "/accounts/", "/order/view/", "/payments/", "/couriers/",
+PRIVATE_PREFIXES = ("/meta/", "/Adminpanel/", "/admin/", "/accounts/", "/order/view/", "/payments/", "/couriers/",
                     "/api/", "/chat/")
 
 
@@ -82,7 +82,11 @@ def product_url(product):
 
 
 def category_url(category):
-    return absolute(reverse("home:search-products") + f"?category={category.pk}")
+    return absolute(category.get_absolute_url())          # /category/<slug>/
+
+
+def brand_url(brand):
+    return absolute(brand.get_absolute_url())             # /brand/<slug>/
 
 
 def post_url(post):
@@ -198,8 +202,23 @@ def product_ld(product, seo, price, url, images, reviews=None):
             "merchantReturnDays": seo.return_days, "returnMethod": "https://schema.org/ReturnByMail",
             "returnFees": "https://schema.org/FreeReturn",
         }
+    from datetime import timedelta
+
+    from django.utils import timezone
+    offer["priceValidUntil"] = (timezone.localdate() + timedelta(days=365)).isoformat()
+    try:
+        list_price = product_price(product)[1]
+    except Exception:
+        list_price = None
+    if list_price and Decimal(list_price) > Decimal(price):
+        # sale: show the original price as the strikethrough price in Google
+        offer["priceSpecification"] = [
+            {"@type": "UnitPriceSpecification", "price": f"{price:.2f}", "priceCurrency": "PKR"},
+            {"@type": "UnitPriceSpecification", "price": f"{Decimal(list_price):.2f}", "priceCurrency": "PKR",
+             "priceType": "https://schema.org/StrikethroughPrice"}]
     data = {
         "@type": "Product", "@id": url + "#product", "name": product.name, "url": url, "sku": product.sku,
+        "mpn": product.sku,
         "description": clean_text(product.description or product.brief_description, 500),
         "brand": {"@type": "Brand", "name": brand}, "offers": offer,
     }
@@ -293,12 +312,27 @@ def page_meta(context):
         graph += [blog_ld(post, seo, url, image),
                   breadcrumb_ld([("Home", home_url), ("Blog", absolute(reverse("home:blog"))), (post.title, url)])]
 
+    elif name in ("category-products", "brand-products"):
+        kw = getattr(match, "kwargs", {}) or {}
+        from products.models import Brand
+        obj = (public_categories().filter(slug=kw.get("category_slug")).first() if name == "category-products"
+               else Brand.objects.filter(slug=kw.get("brand_slug"), is_active=True, is_deleted=False).first())
+        if obj:
+            url = category_url(obj) if name == "category-products" else brand_url(obj)
+            image = media_url(getattr(obj, "image", None) or getattr(obj, "logo", None))
+            filtered = any(k for k in request.GET.keys() if k not in ("page",))
+            meta.update(title=_title(seo, f"{obj.name} — Shop Online in Pakistan"),
+                        description=clean_text(f"Shop {obj.name} at {seo.site_name}. {seo.default_description}"),
+                        canonical=url, image=image or meta["image"],
+                        robots="noindex, follow" if filtered else meta["robots"])
+            graph.append(breadcrumb_ld([("Home", home_url), (obj.name, url)]))
+
     elif name == "search-products":
         q = request.GET
         cats = [c for c in q.getlist("category") if c]
         other_filters = any(k for k in q.keys() if k not in ("category", "page"))
-        if len(cats) == 1 and not other_filters and cats[0].isdigit():
-            cat = public_categories().filter(pk=int(cats[0])).first()
+        if len(cats) == 1 and not other_filters:
+            cat = public_categories().filter(**({"pk": int(cats[0])} if cats[0].isdigit() else {"slug": cats[0]})).first()
             if cat:
                 meta.update(title=_title(seo, f"{cat.name} — Shop Online in Pakistan"),
                             description=clean_text(f"Shop {cat.name} at {seo.site_name}. "

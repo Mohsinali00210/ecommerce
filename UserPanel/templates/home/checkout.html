@@ -98,8 +98,21 @@
 
                     <div class="row g-3">
 
+                        {% if not request.user.is_authenticated %}
+                        <!-- Guest checkout -->
+                        <div class="col-12">
+                            <div class="alert alert-light border small mb-2">
+                                <i class="bi bi-person-check me-1"></i>Checking out as a <b>guest</b>.
+                                Have an account? <a href="{% url 'login' %}?next={{ request.path|urlencode }}">Sign in</a> &mdash; your cart comes with you.
+                            </div>
+                            <label class="form-label" for="guestEmail">E-mail <span class="text-muted-custom small">(optional, for your order confirmation and tracking link)</span></label>
+                            <input type="email" class="form-control" id="guestEmail" autocomplete="email"
+                                   placeholder="you@example.com">
+                        </div>
+                        {% endif %}
 
-                        <!-- Saved Address -->
+                        <!-- Saved Address (signed-in customers only; guests type the address below) -->
+                        {% if request.user.is_authenticated %}
                         <div class="col-12">
 
                             <select class="form-select"
@@ -137,6 +150,7 @@
                             </select>
 
                         </div>
+                        {% endif %}
 
 
                         <!-- Full Name -->
@@ -726,6 +740,10 @@
                         </span>
 
                     </div>
+                    <div class="summary-row d-flex justify-content-between {% if not items.shipping_tax_percent %}d-none{% endif %}" id="coTaxRow">
+                        <span>Shipping tax ({{ items.shipping_tax_percent|floatformat:"-2" }}%)</span>
+                        <span id="coTax">RS {{ items.shipping_tax|floatformat:2 }}</span>
+                    </div>
                     <div class="small text-muted mb-2 {% if not items.weight_based %}d-none{% endif %}" id="coShippingZone">
                         <i class="bi bi-box-seam me-1"></i><span id="coShippingZoneText">{% if items.weight_based %}{{ items.weight_kg|floatformat:"-2" }} kg &middot; {% if items.shipping_estimated %}estimate &mdash; choose your address{% else %}{{ items.shipping_zone_label }}{% if items.shipping_city %} ({{ items.shipping_city }}){% endif %}{% endif %}{% endif %}</span>
                     </div>
@@ -1145,7 +1163,7 @@ if (checkoutForm) {
                 // =================================
 
                 let addressId =
-                    addressSelect.value;
+                    (addressSelect ? addressSelect.value : "");   // guests: no dropdown
 
 
                 // =================================
@@ -1265,6 +1283,7 @@ if (checkoutForm) {
 
                       body: JSON.stringify({
                           address_id: addressId,
+                          guest_email: ((document.getElementById("guestEmail") || {}).value || "").trim(),
                           payment_method: (document.querySelector('input[name="payment_method"]:checked') || {}).value || "cod"
                       })
                   }
@@ -1427,6 +1446,8 @@ if (checkoutForm) {
     if (was) { was.textContent = money(d.shipping_raw); was.classList.toggle("d-none", !d.shipping_capped); }
     const total = document.getElementById("coTotal");
     if (total) total.textContent = money(d.final_total);
+    const tax = document.getElementById("coTax");
+    if (tax) tax.textContent = money(d.shipping_tax || 0);
     const zone = document.getElementById("coShippingZone");
     const zt = document.getElementById("coShippingZoneText");
     if (zone && zt) {

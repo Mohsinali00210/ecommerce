@@ -58,12 +58,13 @@ def _request_data(request):
 
 
 def client_ip(request):
-    from django.conf import settings
-    key = getattr(settings, "RATELIMIT_IP_META_KEY", "REMOTE_ADDR")
-    if not isinstance(key, str):
-        key = "REMOTE_ADDR"
-    ip = request.META.get(key) or request.META.get("REMOTE_ADDR") or ""
-    return ip.split(",")[0].strip()[:45] or None
+    """Client IP. Forwarded headers are only believed from trusted proxies (analytics/ip.py)."""
+    try:
+        from analytics.ip import client_ip as trusted_client_ip
+        return trusted_client_ip(request)[0]
+    except Exception:
+        ip = request.META.get("REMOTE_ADDR") or ""
+        return ip.strip()[:45] or None
 
 
 def request_context(request):
@@ -146,6 +147,12 @@ def security_event(event, request=None, user=None, severity="INFO", username="",
         )
     except Exception:
         security_logger.exception("Failed to write SecurityEvent")
+    try:  # customer-facing events also go to the analytics activity log (device, location, risk flags)
+        from analytics.tracking import CUSTOMER_EVENTS, record_activity
+        if event in CUSTOMER_EVENTS or event.startswith("password"):
+            record_activity(event, request=request, user=user, username=username, details=_clean(details) or {})
+    except Exception:
+        security_logger.exception("Failed to write ActivityLog")
 
 
 class RequestIDMiddleware:

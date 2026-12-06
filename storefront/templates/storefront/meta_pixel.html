@@ -1,0 +1,55 @@
+{% if on %}
+{{ events|json_script:"sz-meta-events" }}{{ advanced|json_script:"sz-meta-adv" }}
+{% if pixel %}
+<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
+document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq("init", "{{ pixel_id|escapejs }}", JSON.parse(document.getElementById("sz-meta-adv").textContent || "{}"));
+fbq("track", "PageView", {}, {eventID: "{{ page_event_id|escapejs }}"});
+</script>
+<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id={{ pixel_id|urlencode }}&amp;ev=PageView&amp;noscript=1"></noscript>
+{% endif %}
+<script>
+(function () {
+  var META = {{ pixel|yesno:"true,false" }}, GA4 = {{ ga4|yesno:"true,false" }};
+  // Meta standard event -> GA4 recommended ecommerce event
+  var GA = {ViewContent: "view_item", AddToCart: "add_to_cart", InitiateCheckout: "begin_checkout", Purchase: "purchase"};
+  function toGa(e) {
+    var d = e.data || {};
+    var items = (d.contents || []).map(function (c) {
+      return {item_id: c.id, item_name: d.content_name || c.id, price: c.item_price, quantity: c.quantity};
+    });
+    var p = {currency: d.currency || "PKR", value: d.value || 0, items: items};
+    if (d.order_id) p.transaction_id = d.order_id;   // GA4 drops a purchase it has already seen
+    return p;
+  }
+  function fire(list) {
+    (list || []).forEach(function (e) {
+      if (META && window.fbq) fbq("track", e.name, e.data || {}, {eventID: e.id});   // same id as the server copy
+      if (GA4 && window.gtag && GA[e.name]) gtag("event", GA[e.name], toGa(e));
+    });
+  }
+  fire(JSON.parse(document.getElementById("sz-meta-events").textContent || "[]"));
+  // AJAX add to cart: the server recorded AddToCart; fetch the same event to show it here
+  var pendingUrl = "{% url 'storefront_meta_pending' %}";
+  if (window.fetch && !window.__szMetaFetch) {
+    window.__szMetaFetch = true;
+    var orig = window.fetch;
+    window.fetch = function (input, init) {
+      var url = typeof input === "string" ? input : (input && input.url) || "";
+      var p = orig.apply(this, arguments);
+      if (/AddToCart/i.test(url)) {
+        p.then(function (r) {
+          if (r.ok) orig(pendingUrl, {credentials: "same-origin"}).then(function (x) { return x.json(); })
+            .then(function (d) { fire(d.events); }).catch(function () {});
+        }).catch(function () {});
+      }
+      return p;
+    };
+  }
+})();
+</script>
+{% endif %}

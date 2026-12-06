@@ -65,7 +65,7 @@ def dashboard(request):
         | Q(tracking_failures__gte=3)).count()
 
     booked_orders = Shipment.objects.exclude(status__in=INACTIVE_STATUSES).values("order_id")
-    ready = (Order.objects.filter(status__in=READY_STATUSES).exclude(pk__in=booked_orders)
+    ready = (Order.objects.filter(status__in=READY_STATUSES, is_deleted=False).exclude(pk__in=booked_orders)
              .select_related("user", "shipping_address").order_by("-created_at")[:100])
 
     return render(request, "couriers/dashboard.html", {
@@ -134,7 +134,7 @@ def bulk_book(request):
         messages.error(request, "Select orders and a courier.")
         return redirect("couriers:dashboard")
     ok, failed = [], []
-    for order in Order.objects.filter(pk__in=ids):
+    for order in Order.objects.filter(pk__in=ids, is_deleted=False):
         try:
             s = services.book_order_with_defaults(order, provider=provider, user=request.user)
             ok.append(f"{order.order_number} → {s.tracking_number}")

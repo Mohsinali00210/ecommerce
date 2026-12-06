@@ -25,16 +25,16 @@ class StoreSettingsForm(forms.ModelForm):
 
     class Meta:
         model = StoreSettings
-        fields = ["online_payments_enabled", "cod_enabled", "cod_max_amount", "bank_transfer_enabled",
+        fields = ["guest_checkout_enabled", "online_payments_enabled", "cod_enabled", "cod_max_amount", "bank_transfer_enabled",
                   "bank_transfer_details", "online_payment_timeout_minutes",
-                  "free_shipping_enabled", "free_shipping_threshold", "max_shipping_charge", "weight_shipping_enabled",
+                  "free_shipping_enabled", "free_shipping_threshold", "max_shipping_charge", "weight_shipping_enabled", "shipping_tax_percent",
                   "email_order_confirmation", "email_status_changes", "email_statuses", "email_admin_new_order",
                   "backup_schedule_enabled", "backup_hour", "backup_keep", "backup_include_media"]
         widgets = {"bank_transfer_details": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        for f in ("free_shipping_threshold", "max_shipping_charge"):
+        for f in ("free_shipping_threshold", "max_shipping_charge", "shipping_tax_percent"):
             self.fields[f].required = False
         from Web.models import Order
         self.fields["email_statuses"].choices = [c for c in Order.ORDER_STATUS if c[0] not in ("pending",)]
@@ -45,6 +45,14 @@ class StoreSettingsForm(forms.ModelForm):
                 w.attrs["role"] = "switch"
             elif not isinstance(w, forms.CheckboxSelectMultiple):
                 w.attrs["class"] = "form-control"
+
+    def clean_shipping_tax_percent(self):
+        v = self.cleaned_data.get("shipping_tax_percent")
+        if v is None:
+            return self.instance.shipping_tax_percent
+        if v < 0 or v > 100:
+            raise forms.ValidationError("Between 0 and 100.")
+        return v
 
     def clean_free_shipping_threshold(self):
         v = self.cleaned_data.get("free_shipping_threshold")

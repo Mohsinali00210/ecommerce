@@ -1,0 +1,74 @@
+{% extends "analytics/_layout.html" %}
+{% load analytics_tags %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Product analytics" subtitle="Views, unique viewers, clicks, time on product, variants, cart / wishlist / checkout / purchases and conversion." %}
+
+<div class="row g-3 mb-3">
+  {% for f in funnel %}
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">{{ f.label }}</div><div class="v">{{ f.n }}</div>
+    <div class="h">{% if forloop.first %}unique visitors{% else %}{{ f.pct }}% of product viewers{% endif %}</div></div></div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-7"><div class="card h-100"><div class="card-header">Most viewed products</div>
+    <div class="card-body"><div class="an-chart"><canvas id="topChart"></canvas></div>
+      {% if not top %}<div class="text-muted small text-center">No product views in this period yet.</div>{% endif %}</div></div></div>
+  <div class="col-xl-5"><div class="card h-100"><div class="card-header">Trending <span class="small text-muted">(last 7 days of the range vs the 7 before)</span></div>
+    <div class="card-body p-0"><table class="table table-sm small mb-0">
+      <thead class="table-light"><tr><th class="ps-3">Product</th><th class="text-end">Views</th><th class="text-end">Before</th><th class="text-end pe-3">Change</th></tr></thead>
+      <tbody>{% for t in trending %}<tr><td class="ps-3">{{ t.product__name|truncatechars:40 }}</td><td class="text-end">{{ t.now }}</td><td class="text-end">{{ t.before }}</td>
+        <td class="text-end pe-3 {% if t.growth is None or t.growth > 0 %}text-success{% else %}text-danger{% endif %}">{% if t.growth is None %}new{% else %}{{ t.growth|floatformat:0 }}%{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="4" class="text-muted ps-3 py-3">Not enough views yet.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>All products</span>
+    <span class="small d-print-none">Sort:
+      <a href="?{{ r.query }}&order=-views">views</a> &middot; <a href="?{{ r.query }}&order=-viewers">unique</a> &middot;
+      <a href="?{{ r.query }}&order=-avg_time">time</a> &middot; <a href="?{{ r.query }}&order=-carts">add to cart</a> &middot;
+      <a href="?{{ r.query }}&order=-purchases">purchases</a> &middot; <a href="?{{ r.query }}&sort=conversion">conversion</a></span>
+  </div>
+  <div class="table-responsive"><table class="table table-sm table-hover small mb-0 align-middle">
+    <thead class="table-light"><tr><th class="ps-3">Product</th><th class="text-end">Views</th><th class="text-end">Unique</th><th class="text-end">Clicks</th>
+      <th class="text-end">Variant views</th><th class="text-end">Avg time</th><th class="text-end">Cart</th><th class="text-end">Wishlist</th>
+      <th class="text-end">Checkout</th><th class="text-end">Purchases</th><th class="text-end">Units</th><th class="text-end">Cart rate</th><th class="text-end pe-3">Conversion</th></tr></thead>
+    <tbody>
+    {% for x in table %}
+      <tr><td class="ps-3"><a href="/product/{{ x.product__slug }}/" target="_blank" rel="noopener">{{ x.product__name|truncatechars:45 }}</a><div class="text-muted">{{ x.product__sku }}</div></td>
+        <td class="text-end fw-semibold">{{ x.views }}</td><td class="text-end">{{ x.viewers }}</td><td class="text-end">{{ x.clicks }}</td>
+        <td class="text-end">{{ x.variant_views }}</td><td class="text-end">{{ x.avg_time|hms }}</td><td class="text-end">{{ x.carts }}</td>
+        <td class="text-end">{{ x.wishlists }}</td><td class="text-end">{{ x.checkouts }}</td><td class="text-end">{{ x.purchases }}</td>
+        <td class="text-end">{{ x.units }}</td><td class="text-end">{{ x.cart_rate }}%</td><td class="text-end pe-3 fw-semibold">{{ x.conversion }}%</td></tr>
+    {% empty %}<tr><td colspan="13" class="text-center text-muted py-4">No product activity in this period.</td></tr>{% endfor %}
+    </tbody></table></div>
+  <div class="card-footer small text-muted">Conversion = purchases / unique viewers. Avg time = time visitors kept the product page open and visible, per view.</div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-7"><div class="card h-100">
+    <div class="card-header d-flex justify-content-between"><span>Variant views (size, colour, SKU, price)</span>
+      <a class="small d-print-none" href="?{{ r.query }}&format=csv&table=variants">CSV</a></div>
+    <div class="table-responsive"><table class="table table-sm small mb-0">
+      <thead class="table-light"><tr><th class="ps-3">Product</th><th>SKU</th><th>Size</th><th>Colour</th><th class="text-end">Price</th><th class="text-end">Views</th><th class="text-end">Cart</th><th class="text-end pe-3">Bought</th></tr></thead>
+      <tbody>{% for v in variants %}<tr><td class="ps-3">{{ v.product__name|truncatechars:30 }}</td><td class="an-mono">{{ v.sku }}</td><td>{{ v.size|default:"-" }}</td><td>{{ v.color|default:"-" }}</td>
+        <td class="text-end">{% if v.price %}Rs {{ v.price|floatformat:0 }}{% endif %}</td><td class="text-end">{{ v.views }}</td><td class="text-end">{{ v.carts }}</td><td class="text-end pe-3">{{ v.purchases }}</td></tr>
+      {% empty %}<tr><td colspan="8" class="text-muted ps-3 py-3">No variant activity yet.</td></tr>{% endfor %}</tbody></table></div></div></div>
+  <div class="col-xl-5"><div class="card h-100"><div class="card-header">Least viewed products</div>
+    <div class="card-body p-0"><table class="table table-sm small mb-0">
+      <tbody>{% for p in least %}<tr><td class="ps-3">{{ p.name|truncatechars:45 }}<div class="text-muted">{{ p.sku }}</div></td><td class="text-end pe-3">{{ p.views }} view{{ p.views|pluralize }}</td></tr>
+      {% empty %}<tr><td class="text-muted ps-3 py-3">No products.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+{% endblock %}
+
+{% block analytics_js %}
+<script>
+(function () {
+  var d = {{ chart|safe }}, el = document.getElementById("topChart");
+  if (el && d.labels.length) new Chart(el, {type: "bar", data: {labels: d.labels, datasets: [
+    {label: "Views", data: d.views, backgroundColor: "#198754"}, {label: "Unique viewers", data: d.viewers, backgroundColor: "#0d6efd"}]},
+    options: {indexAxis: "y", maintainAspectRatio: false, scales: {x: {beginAtZero: true, ticks: {precision: 0}}}}});
+})();
+</script>
+{% endblock %}

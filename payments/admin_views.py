@@ -16,7 +16,7 @@ from .models import Payment, PaymentEvent, PaymentGateway
 
 
 def payments_list(request):
-    qs = Payment.objects.select_related("order", "order__user", "gateway")
+    qs = Payment.objects.select_related("order", "order__user", "gateway").filter(order__is_deleted=False)
     status, method, q = request.GET.get("status", ""), request.GET.get("method", ""), request.GET.get("q", "").strip()
     if status == "review":
         qs = qs.filter(method="bank", status="pending", proof_uploaded_at__isnull=False)

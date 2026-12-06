@@ -89,12 +89,14 @@ INSTALLED_APPS = [
     'adminpanel',
     'payments',
     'storefront',
+    'analytics',
     'django.contrib.sitemaps',
 ]
 
 MIDDLEWARE = [
     "accounts.error_logging.RequestIDMiddleware",
     'django.middleware.security.SecurityMiddleware',
+    "django.middleware.gzip.GZipMiddleware",        # smaller HTML/JSON (Django adds BREACH padding)
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -106,7 +108,14 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'allauth.account.middleware.AccountMiddleware',
+    "analytics.middleware.AnalyticsMiddleware",     # visitors, page views, request info for audit logs
 ]
+
+# Proxies allowed to set X-Forwarded-For / X-Real-IP (IPs or CIDR ranges, comma separated).
+# Default: this machine (nginx in front of gunicorn/daphne). Anything else is ignored.
+ANALYTICS_TRUSTED_PROXIES = env("TRUSTED_PROXIES", "127.0.0.1,::1")
+# Version of the terms / privacy policy recorded with every order (bump when you change them)
+TERMS_VERSION = env("TERMS_VERSION", "2026-11")
 AUTH_USER_MODEL = 'accounts.User'
 
 ROOT_URLCONF = 'shanzeeecommerce.urls'
@@ -117,6 +126,7 @@ TEMPLATES = [
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
+                "analytics.middleware.context",
                 "products.context_processors.admin_order_counts",
                 "adminpanel.context_processors.admin_ui",
                 'django.template.context_processors.request',
@@ -148,7 +158,8 @@ else:
 
 # Behind nginx set RATELIMIT_IP_META_KEY=HTTP_X_REAL_IP (and proxy_set_header X-Real-IP $remote_addr)
 # otherwise every visitor shares the proxy's IP for login/OTP rate limits.
-RATELIMIT_IP_META_KEY = env("RATELIMIT_IP_META_KEY", "REMOTE_ADDR")
+# Rate limits key on the real client IP; forwarded headers only count from TRUSTED_PROXIES.
+RATELIMIT_IP_META_KEY = env("RATELIMIT_IP_META_KEY", "analytics.ip.ratelimit_ip")
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", REDIS_URL or "memory://")
 CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", None)
@@ -177,6 +188,10 @@ CELERY_BEAT_SCHEDULE = {
     "adminpanel-scheduled-backup": {
         "task": "adminpanel.tasks.scheduled_backup",
         "schedule": crontab(minute=7),   # checks every hour; runs at the hour set in Store settings
+    },
+    "analytics-nightly": {
+        "task": "analytics.tasks.nightly_maintenance",
+        "schedule": crontab(hour=3, minute=41),   # close sessions, mask old IPs, delete expired data
     },
     "couriers-sync-cities": {
         "task": "couriers.tasks.sync_all_cities",

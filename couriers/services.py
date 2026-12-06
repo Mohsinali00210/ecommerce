@@ -83,7 +83,7 @@ def booking_defaults(order, provider):
         "cod_amount": order.total_amount if is_cod(order) else Decimal("0"),
         "consignee_name": (addr.full_name if addr else "") or (user.get_full_name() if user else ""),
         "consignee_phone": (addr.phone if addr else "") or (getattr(user, "mobile", "") or ""),
-        "consignee_email": (getattr(user, "email", "") or "") if user else "",
+        "consignee_email": order.customer_email,             # account or guest e-mail
         "consignee_address": address_text,
         "destination_city": CourierCity.resolve(provider, city_name) if city_name else None,
         "destination_city_name": city_name,

@@ -1,0 +1,52 @@
+{% extends "analytics/_layout.html" %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Analytics privacy settings" subtitle="What is recorded, how long it is kept, and deleting a person's data." no_range=True no_export=True %}
+{% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} small">{{ m }}</div>{% endfor %}
+<div class="row g-3">
+  <div class="col-xl-7">
+    <form method="post" class="card">{% csrf_token %}
+      <div class="card-body row g-3">
+        {% for field in form %}
+          <div class="{% if field.field.widget.input_type == 'checkbox' %}col-12 form-check ms-2{% else %}col-md-6{% endif %}">
+            {% if field.field.widget.input_type == 'checkbox' %}{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+            {% else %}{% include "couriers/_field.html" %}{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <div class="card-footer"><button class="btn btn-primary">Save</button></div>
+    </form>
+  </div>
+  <div class="col-xl-5">
+    <div class="card mb-3"><div class="card-header">Stored now</div>
+      <table class="table table-sm small mb-0">
+        <tr><td class="ps-3">Visits</td><td class="text-end pe-3">{{ counts.sessions }}</td></tr>
+        <tr><td class="ps-3">Page views</td><td class="text-end pe-3">{{ counts.views }}</td></tr>
+        <tr><td class="ps-3">Activity log</td><td class="text-end pe-3">{{ counts.activity }}</td></tr>
+        <tr><td class="ps-3">Order audits</td><td class="text-end pe-3">{{ counts.audits }}</td></tr>
+        <tr><td class="ps-3">Cached IP locations</td><td class="text-end pe-3">{{ counts.locations }}</td></tr>
+      </table>
+      <form method="post" action="{% url 'analytics_privacy_action' %}" class="card-body pt-2">{% csrf_token %}
+        <input type="hidden" name="action" value="retention">
+        <button class="btn btn-sm btn-outline-secondary">Apply retention now</button>
+        <span class="small text-muted ms-1">(runs every night automatically)</span></form>
+    </div>
+    <div class="card mb-3"><div class="card-header">Delete a person's analytics data</div>
+      <form method="post" action="{% url 'analytics_privacy_action' %}" class="card-body small" data-confirm="Permanently delete this person's visits, page views, product events and activity log?">{% csrf_token %}
+        <input type="hidden" name="action" value="erase">
+        <div class="mb-2"><label class="form-label mb-0">Customer e-mail</label><input name="email" type="email" class="form-control form-control-sm"></div>
+        <div class="mb-2"><label class="form-label mb-0">and / or IP address</label><input name="ip" class="form-control form-control-sm" placeholder="IPv4 or IPv6"></div>
+        <button class="btn btn-sm btn-outline-danger">Erase</button>
+        <div class="text-muted mt-2">Order audit records stay with the order but lose their IP and device details.</div>
+      </form></div>
+    <div class="card"><div class="card-header">How privacy is handled</div>
+      <div class="card-body small"><ul class="ps-3 mb-0">
+        <li>Only first-party cookies (<code>sz_vid</code>, <code>sz_sid</code>); no third-party trackers or fingerprinting.</li>
+        <li>Forwarded IP headers are only believed from <code>TRUSTED_PROXIES</code> (server setting).</li>
+        <li>Full IPs are visible only to staff with the <em>visitor IP history</em> permission; viewing or exporting them is logged.</li>
+        <li>IP locations are approximate and are cached, so each IP is looked up once.</li>
+        <li>Tell customers in your privacy policy what you record and for how long.</li>
+      </ul></div></div>
+  </div>
+</div>
+{% endblock %}

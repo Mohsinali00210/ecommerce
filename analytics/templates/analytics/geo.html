@@ -1,0 +1,50 @@
+{% extends "analytics/_layout.html" %}
+{% block extra_css %}{{ block.super }}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>#anMap{height:420px;border-radius:12px}</style>
+{% endblock %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Visitor locations" subtitle="Where visits come from, by country, region and city." %}
+
+<div class="alert alert-light border small d-print-none"><i class="bi bi-info-circle me-1"></i>
+  Locations come from the visitor's IP address and are <b>approximate</b>: usually the internet provider's city, sometimes only the country.
+  Mobile data and VPNs can show a different city. Never treat them as a customer's real address.</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Local ({{ g.home }})</div><div class="v">{{ g.local }}</div><div class="h">visits</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">International</div><div class="v">{{ g.international }}</div><div class="h">visits</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Unknown</div><div class="v">{{ g.unknown }}</div><div class="h">location not looked up yet / private IP</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Countries</div><div class="v">{{ g.countries|length }}</div><div class="h">in this period</div></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-header">Map</div><div class="card-body"><div id="anMap"></div></div></div>
+
+<div class="row g-3">
+  <div class="col-lg-4">{% include "analytics/_breakdown.html" with title="Countries" rows=g.countries %}</div>
+  <div class="col-lg-4"><div class="card h-100"><div class="card-header">Regions / provinces</div>
+    <table class="table table-sm small mb-0"><tbody>{% for x in g.regions %}<tr><td class="ps-3">{{ x.region }} <span class="text-muted">{{ x.country_code }}</span></td><td class="text-end">{{ x.n }}</td><td class="text-end pe-3 text-muted">{{ x.visitors }} visitors</td></tr>
+    {% empty %}<tr><td class="text-muted ps-3 py-3">No data.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="col-lg-4"><div class="card h-100"><div class="card-header">Cities</div>
+    <table class="table table-sm small mb-0"><tbody>{% for x in g.cities %}<tr><td class="ps-3">{{ x.city }} <span class="text-muted">{{ x.region }}, {{ x.country_code }}</span></td><td class="text-end">{{ x.n }}</td><td class="text-end pe-3 text-muted">{{ x.visitors }}</td></tr>
+    {% empty %}<tr><td class="text-muted ps-3 py-3">No data.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}
+{% block analytics_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var pts = {{ points|safe }};
+  if (!window.L) { document.getElementById("anMap").innerHTML = '<div class="text-muted small">Map could not load (offline?).</div>'; return; }
+  var map = L.map("anMap", {worldCopyJump: true}).setView([30, 69], 3);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 12,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+  var max = Math.max.apply(null, pts.map(p => p.n).concat([1])), bounds = [];
+  pts.forEach(function (p) {
+    var m = L.circleMarker([p.lat, p.lng], {radius: 5 + 18 * Math.sqrt(p.n / max), color: "#146c43", fillColor: "#198754", fillOpacity: .55, weight: 1});
+    m.bindTooltip(p.label.replace(/[<>&]/g, "") + ": " + p.n + " visit" + (p.n === 1 ? "" : "s") + ", " + p.v + " visitor" + (p.v === 1 ? "" : "s"));
+    m.addTo(map); bounds.push([p.lat, p.lng]);
+  });
+  if (bounds.length > 1) map.fitBounds(bounds, {padding: [30, 30], maxZoom: 6});
+})();
+</script>
+{% endblock %}

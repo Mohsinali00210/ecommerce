@@ -240,9 +240,11 @@ class SeoTagTests(ShopBase):
     def test_search_and_private_pages_are_noindex(self):
         r = Client().get(reverse("home:search-products") + "?q=lawn")
         self.assertContains(r, 'name="robots" content="noindex, follow"')
-        r = Client().get(reverse("home:search-products") + f"?category={self.cat.pk}")
+        # old id link -> 301 to the slug URL, which is indexable with a slug canonical
+        r = Client().get(reverse("home:search-products") + f"?category={self.cat.pk}", follow=True)
+        self.assertEqual(r.redirect_chain[0][1], 301)
         self.assertContains(r, 'name="robots" content="index, follow')
-        self.assertContains(r, f'href="https://shop.test/search-products/?category={self.cat.pk}"')
+        self.assertContains(r, f'href="https://shop.test/category/{self.cat.slug}/"')
         r = self.cust_client().get(reverse("home:MyCart"))
         self.assertContains(r, 'content="noindex, nofollow"')
 
@@ -281,7 +283,7 @@ class PublicEndpointTests(ShopBase):
         prods = Client().get("/sitemap-products.xml").content.decode()
         self.assertIn("<loc>https://shop.test/product/lawn-suit/</loc>", prods)
         cats = Client().get("/sitemap-categories.xml").content.decode()
-        self.assertIn(f"https://shop.test/search-products/?category={self.cat.pk}", cats)
+        self.assertIn(f"https://shop.test/category/{self.cat.slug}/", cats)      # slug URL, no ids
 
     def test_inactive_products_not_in_sitemap(self):
         self.product.status = "inactive"
@@ -438,7 +440,7 @@ class SeoAdminTests(ShopBase):
                 "default_description": s.default_description, "country": "pk", "return_days": 7,
                 "indexnow_key": s.indexnow_key, "merchant_feed_enabled": "on",
                 "merchant_default_brand": "Shan Zee",
-                "sitemap_builtin_pages": ["home", "shop", "deals", "blog", "contact", "track"]}
+                "sitemap_builtin_pages": ["home", "shop", "blog", "contact", "track", "privacy"]}
         data.update(over)
         return data
 
@@ -553,7 +555,7 @@ class SitemapPagesTests(SeoAdminTests):
 
     def test_default_lists_all_builtin_pages_on_site_domain(self):
         xml = Client().get("/sitemap-pages.xml").content.decode()
-        for path in ["/", "/search-products/", "/best-deals/", "/blog/", "/Contact/", "/track-order/"]:
+        for path in ["/", "/search-products/", "/blog/", "/Contact/", "/track-order/", "/privacy-policy/"]:
             self.assertIn(f"<loc>https://shop.test{path}</loc>", xml)
         self.assertNotIn("testserver", xml)
 

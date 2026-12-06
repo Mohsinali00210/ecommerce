@@ -92,6 +92,10 @@ class Order(BaseAuditModel):
     ]
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="orders")
+    # Guest checkout (no account): contact details typed at checkout
+    guest_name = models.CharField(max_length=255, blank=True)
+    guest_email = models.EmailField(blank=True)
+    guest_phone = models.CharField(max_length=30, blank=True)
     billing_address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, blank=True, related_name="billing_orders")
     shipping_address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, blank=True, related_name="shipping_orders")
     order_number = models.CharField(max_length=20, unique=True, blank=True)
@@ -105,6 +109,8 @@ class Order(BaseAuditModel):
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     shipping_charges = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    shipping_tax = models.DecimalField(max_digits=10, decimal_places=2, default=0,
+                                       help_text="Tax on the shipping charge (Store settings > Tax on shipping)")
     payment_method = models.CharField(max_length=10, choices=PAYMENT_METHODS, default='cod')
     status = models.CharField(max_length=20, choices=ORDER_STATUS, default='pending')
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS, default='pending')
@@ -129,7 +135,12 @@ class Order(BaseAuditModel):
             self.order_number = self.generate_order_number()
             
         if not self.qr_code:
-            qr_data = f"Order No: {self.order_number}\nName: {self.user.full_name}\nshipping Address: {self.shipping_address.street_address},{self.shipping_address.city},{self.shipping_address.state},{self.shipping_address.country}\nBilling Address: {self.billing_address.street_address},{self.billing_address.city},{self.billing_address.state},{self.billing_address.country}\nTotal: {self.total_amount}"
+            def _addr(a):
+                return ",".join(str(x or "") for x in (a.street_address, a.city, a.state, a.country)) if a else ""
+            # customer_name: account name, or the guest's checkout name
+            qr_data = (f"Order No: {self.order_number}\nName: {self.customer_name}\n"
+                       f"shipping Address: {_addr(self.shipping_address)}\n"
+                       f"Billing Address: {_addr(self.billing_address)}\nTotal: {self.total_amount}")
             qr_img = qrcode.make(qr_data)
             blob = BytesIO()
             qr_img.save(blob, 'PNG')
@@ -138,6 +149,29 @@ class Order(BaseAuditModel):
         super().save(*args, **kwargs)
     def __str__(self):
         return f"Order {self.order_number or self.id} - {self.user}"
+
+
+def _order_customer_email(self):
+    return (getattr(self.user, "email", "") or self.guest_email or "") if self.user_id else (self.guest_email or "")
+
+
+def _order_customer_name(self):
+    if self.user_id and getattr(self.user, "full_name", ""):
+        return self.user.full_name
+    addr = self.shipping_address
+    return self.guest_name or getattr(addr, "full_name", "") or ""
+
+
+def _order_customer_phone(self):
+    addr = self.shipping_address
+    return self.guest_phone or getattr(addr, "phone", "") or getattr(self.user, "mobile", "") or ""
+
+
+# Same customer details whether the order was placed with an account or as a guest
+Order.customer_email = property(_order_customer_email)
+Order.customer_name = property(_order_customer_name)
+Order.customer_phone = property(_order_customer_phone)
+Order.is_guest_order = property(lambda self: self.user_id is None)
 
 
 class OrderItem(BaseAuditModel):

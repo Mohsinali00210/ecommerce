@@ -20,56 +20,15 @@ from products.models import Product, Promotion,  Wishlist
 PRODUCTS_PER_ROW_SECTION = 8
 
 def _get_or_create_cart(request):
-    """Return the active cart for the logged-in user or anonymous session."""
-
-    if request.user.is_authenticated:
-
-        cart = (
-            Cart.objects
-            .filter(
-                user=request.user,
-                is_active=True
-            )
-            .order_by("-id")
-            .first()
-        )
-
-        if cart:
-            return cart
-
-        return Cart.objects.create(
-            user=request.user,
-            is_active=True
-        )
-
-    # Anonymous user
-    if not request.session.session_key:
-        request.session.create()
-
-    session_key = request.session.session_key
-
-    cart = (
-        Cart.objects
-        .filter(
-            session_key=session_key,
-            user__isnull=True,
-            is_active=True
-        )
-        .order_by("-id")
-        .first()
-    )
-
-    if cart:
-        return cart
-
-    return Cart.objects.create(
-        session_key=session_key,
-        user=None,
-        is_active=True
-    )
+    """Return the active cart for the logged-in user or anonymous session (see Web/guest.py)."""
+    from Web import guest
+    return guest.get_cart(request, create=True)
 
 def _cart_count(request):
-    cart = _get_or_create_cart(request)
+    from Web import guest
+    cart = guest.get_cart(request)          # never creates a cart just to show "0" in the header
+    if cart is None:
+        return 0
     total = CartItem.objects.filter(cart=cart, is_deleted=False,
                     product__status="active").aggregate(
         qty=Sum("quantity")
@@ -489,17 +448,63 @@ def wishlist_subquery(user):
 # SEARCH
 # =========================================================
 
-def search_products(request):
+def _ids_from(model, values):
+    """?category= / ?brand= values may be slugs (current links) or ids (old links)."""
+    ids = {int(v) for v in values if str(v).isdigit()}
+    slugs = [v for v in values if not str(v).isdigit()]
+    if slugs:
+        ids |= set(model.objects.filter(slug__in=slugs).values_list("pk", flat=True))
+    return ids
+
+
+def _with_children(category_ids):
+    """A category page also shows the products of its sub-categories."""
+    ids, frontier = set(category_ids), set(category_ids)
+    while frontier:
+        frontier = set(Category.objects.filter(parent_id__in=frontier, is_active=True, is_deleted=False)
+                       .values_list("pk", flat=True)) - ids
+        ids |= frontier
+    return ids
+
+
+NEW_ARRIVAL_DAYS = 30
+
+
+def search_products(request, category_slug=None, brand_slug=None):
     now = timezone.now()
 
     q = request.GET.get("q", "").strip()
     min_price_raw = request.GET.get("min_price", "").strip()
     max_price_raw = request.GET.get("max_price", "").strip()
-    category_ids = [c for c in request.GET.getlist("category") if c]
-    brand_ids = [b for b in request.GET.getlist("brand") if b]
+    category_values = [c for c in request.GET.getlist("category") if c]
+    brand_values = [b for b in request.GET.getlist("brand") if b]
     tag_slugs = [t for t in request.GET.getlist("tag") if t]
-    sort = request.GET.get("sort", "relevance")
-    if sort not in SORT_OPTIONS:
+    deals_only = request.GET.get("deals") == "1"          # "Find Best Deal"
+    new_only = request.GET.get("new") == "1"              # "New Arrivals"
+
+    # Old links (?category=3 alone) -> the clean category URL, permanently
+    if category_slug is None and brand_slug is None and len(category_values) == 1             and str(category_values[0]).isdigit() and set(request.GET.keys()) <= {"category"}:
+        old = Category.objects.filter(pk=category_values[0], is_deleted=False).first()
+        if old and old.slug:
+            from django.shortcuts import redirect
+            return redirect(old.get_absolute_url(), permanent=True)
+
+    page_category = page_brand = None
+    if category_slug is not None:
+        page_category = get_object_or_404(Category, slug=category_slug, is_active=True, is_deleted=False)
+        category_values.append(page_category.slug)
+    if brand_slug is not None:
+        page_brand = get_object_or_404(Brand, slug=brand_slug, is_active=True, is_deleted=False)
+        brand_values.append(page_brand.slug)
+    chosen_categories = _ids_from(Category, category_values)
+    chosen_brands = _ids_from(Brand, brand_values)
+    category_ids = sorted(_with_children(chosen_categories))
+    brand_ids = sorted(chosen_brands)
+    selected_category_slugs = list(Category.objects.filter(pk__in=chosen_categories).values_list("slug", flat=True))
+    selected_brand_slugs = list(Brand.objects.filter(pk__in=chosen_brands).values_list("slug", flat=True))
+
+    sort = request.GET.get("sort", "newest" if new_only else "relevance")
+    if sort not in SORT_OPTIONS and sort != "relevance":
         sort = "relevance"
 
     min_price = _to_decimal(min_price_raw)
@@ -539,25 +544,34 @@ def search_products(request):
             qs = qs.filter(brand__id__in=brand_ids)
         if tag_slugs:
             qs = qs.filter(tags__slug__in=tag_slugs)
+        if deals_only:
+            # running promotion, or a discount set on the product itself
+            qs = qs.filter(
+                Q(promotions__start_date__lte=now, promotions__end_date__gte=now)
+                | Q(discount_percentage__gt=0)
+                | Q(compare_at_price__gt=F("price"))
+            )
+        if new_only:
+            qs = qs.filter(Q(mark_as_new=True) | Q(created_at__gte=now - timedelta(days=NEW_ARRIVAL_DAYS)))
         if min_price is not None:
             qs = qs.filter(price__gte=min_price)
         if max_price is not None:
             qs = qs.filter(price__lte=max_price)
         return qs.distinct()
 
-    base_qs = Product.objects.filter(status__in=["active", "featured"])
+    base_qs = Product.objects.filter(status__in=["active", "featured"], is_deleted=False)
     facet_base_qs = apply_common_filters(base_qs)
 
     # ----- Facets are computed from facet_base_qs (pre option-filter), so
     # ----- checking one option value doesn't make the others disappear.
     category_facets = (
-        Category.objects.filter(products__in=facet_base_qs, is_active=True)
+        Category.objects.filter(products__in=facet_base_qs, is_active=True, is_deleted=False)
         .annotate(count=Count("products", filter=Q(products__in=facet_base_qs), distinct=True))
         .filter(count__gt=0)
         .order_by("name")
     )
     brand_facets = (
-        Brand.objects.filter(product__in=facet_base_qs, is_active=True)
+        Brand.objects.filter(product__in=facet_base_qs, is_active=True, is_deleted=False)
         .annotate(count=Count("product", filter=Q(product__in=facet_base_qs), distinct=True))
         .filter(count__gt=0)
         .order_by("name")
@@ -599,7 +613,7 @@ def search_products(request):
         .prefetch_related(
             "images",
             "tags",
-            Prefetch("category", queryset=Category.objects.filter(is_active=True)),
+            Prefetch("category", queryset=Category.objects.filter(is_active=True, is_deleted=False)),
             active_promo_prefetch(now),
         )
     )
@@ -609,7 +623,7 @@ def search_products(request):
         qs = qs.order_by(SORT_FIELD_MAP[sort])
     else:
         qs = qs.order_by("-mark_as_new", "-sold", "name")
-    price_bounds = Product.objects.filter(status__in=["active", "featured"]).aggregate(
+    price_bounds = Product.objects.filter(status__in=["active", "featured"], is_deleted=False).aggregate(
         min_price=Min("price"), max_price=Max("price")
     )
 
@@ -635,8 +649,14 @@ def search_products(request):
         "brand_facets": brand_facets,
         "tag_facets": tag_facets,
         "option_facets": option_facets,
-        "selected_category_ids": category_ids,
-        "selected_brand_ids": brand_ids,
+        "selected_category_ids": [str(i) for i in category_ids],
+        "selected_brand_ids": [str(i) for i in brand_ids],
+        "selected_category_slugs": selected_category_slugs,
+        "selected_brand_slugs": selected_brand_slugs,
+        "page_category": page_category,
+        "page_brand": page_brand,
+        "deals_only": deals_only,
+        "new_only": new_only,
         "selected_tag_slugs": tag_slugs,
         "selected_options": selected_options,
         "base_querystring": querydict.urlencode(),
@@ -658,17 +678,17 @@ def home(request):
     # ----- Featured products (promo pricing applied) -----
     featured_products = with_review_stats(
         Product.objects
-        .filter(status="active")
+        .filter(status="active", is_deleted=False)
         .annotate(is_wishlisted=Exists(wishlist_exists))
-        .prefetch_related("images", "variants", Prefetch("category", queryset=Category.objects.filter(is_active=True)), promo_prefetch)
+        .prefetch_related("images", "variants", Prefetch("category", queryset=Category.objects.filter(is_active=True, is_deleted=False)), promo_prefetch)
     )
     apply_promotion_info(featured_products)
 
     active_products = with_review_stats(
         Product.objects
-        .filter(is_active=True)
+        .filter(is_active=True, is_deleted=False, status__in=["active", "featured"])
         .annotate(is_wishlisted=Exists(wishlist_exists))
-        .prefetch_related("images", Prefetch("category", queryset=Category.objects.filter(is_active=True)), active_promo_prefetch(current_date))
+        .prefetch_related("images", Prefetch("category", queryset=Category.objects.filter(is_active=True, is_deleted=False)), active_promo_prefetch(current_date))
     )
 
     best_sellers = apply_promotion_info(
@@ -679,7 +699,7 @@ def home(request):
     )
 
     # ----- Categories / hero slides -----
-    categories = Category.objects.filter(parent__isnull=True, is_active=True).order_by("name")
+    categories = Category.objects.filter(parent__isnull=True, is_active=True, is_deleted=False).order_by("name")
 
     hero_slides = list(
         Picture.objects
@@ -1244,9 +1264,10 @@ def ProductDetails(request, slug, sku=None):
     related_products = list(with_review_stats(
         Product.objects
         .filter(
-            category__in=product.category.filter(is_active=True),
+            category__in=product.category.filter(is_active=True, is_deleted=False),
             brand=product.brand,
             is_active=True,
+            is_deleted=False,
             status="active",
         )
         .exclude(id=product.id)
@@ -1334,6 +1355,7 @@ def ProductDetails(request, slug, sku=None):
         "user_wishlist_ids": wishlist_ids,
         "show_message_box": True,
         "selected_variant": selected_variant,
+        "promo_min_qty": promo_min_qty(promo),   # promotion price only from this quantity (0/1 = always)
     }
 
     return render(request, "home/product_details.html", context)
@@ -1355,6 +1377,23 @@ def _checkout_quantity(session_item, item):
     return min(qty, stock) if stock > 0 else qty
  
  
+SELLABLE_STATUSES = ("active", "featured")
+
+
+def _shop_cart(request):
+    from Web import guest
+    return guest.get_cart(request)
+
+
+def _guest_or_login(request):
+    """Cart / checkout pages: signed-in customers, or anyone when guest checkout is on."""
+    from django.contrib.auth.views import redirect_to_login
+    from Web import guest
+    if request.user.is_authenticated or guest.enabled():
+        return None
+    return redirect_to_login(request.get_full_path())
+
+
 def _checkout_lines(request, now):
     """Items ticked on the cart page, priced. Returns (items, lines, handling_days)."""
     # {cart_item_id: {"quantity": ..}} for the items ticked on the cart page
@@ -1363,14 +1402,15 @@ def _checkout_lines(request, now):
 
     cart = (
         Cart.objects
-        .filter(user=request.user, is_active=True)
+        .filter(pk=getattr(_shop_cart(request), "pk", None))   # account or guest-session cart
         .prefetch_related(
             Prefetch(
                 "items",
                 queryset=CartItem.objects.filter(
                     is_active=True,
                     is_deleted=False,
-                    product__status="active",
+                    product__status__in=SELLABLE_STATUSES,
+                    product__is_deleted=False,
                 )
                 .select_related("product", "variant")
                 .prefetch_related("product__images", active_promos_prefetch(now)),
@@ -1418,6 +1458,8 @@ def _totals_context(totals):
         "free_shipping_applied": totals["free_shipping_applied"],
         "free_shipping_threshold": totals["free_shipping_threshold"],
         "final_total": totals["final_total"],
+        "shipping_tax": totals.get("shipping_tax", 0),
+        "shipping_tax_percent": totals.get("shipping_tax_percent", 0),
         "weight_based": totals.get("weight_based", False),
         "weight_kg": totals.get("weight_kg"),
         "shipping_zone_label": totals.get("shipping_zone_label", ""),
@@ -1426,12 +1468,18 @@ def _totals_context(totals):
     }
 
 
-@login_required   # the view reads request.user.* straight away, so anonymous users crashed anyway
 def CheckoutPage(request):
+    _deny = _guest_or_login(request)
+    if _deny is not None:
+        return _deny
     now = timezone.now()
 
-    defaultaddresses = Address.objects.filter(user=request.user, is_default=True)
-    addresses = Address.objects.filter(user=request.user)
+    from Web import guest
+    mine = Address.objects.filter(guest.address_q(request))      # account or guest-session addresses
+    defaultaddresses = mine.filter(is_default=True)
+    if not defaultaddresses.exists():
+        defaultaddresses = mine.order_by("-id")[:1]               # a guest's last typed address
+    addresses = mine
 
     filtered_items, lines, handling_days = _checkout_lines(request, now)
 
@@ -1453,15 +1501,18 @@ def CheckoutPage(request):
     )
 
 
-@login_required
 def checkout_shipping_quote(request):
+    _deny = _guest_or_login(request)
+    if _deny is not None:
+        return _deny
     """Totals for the checkout items shipped to a saved address (?address_id=) or a typed
     city/state (?city=&state=). The checkout page calls this when the address changes."""
     from django.http import JsonResponse
     destination = None
     address_id = request.GET.get("address_id")
     if address_id:
-        destination = Address.objects.filter(user=request.user, pk=address_id).first()
+        from Web import guest
+        destination = Address.objects.filter(guest.address_q(request), pk=address_id).first()
     if destination is None and request.GET.get("city"):
         destination = {"city": request.GET.get("city", "")[:100], "state": request.GET.get("state", "")[:100]}
     _, lines, _ = _checkout_lines(request, timezone.now())
@@ -1471,20 +1522,23 @@ def checkout_shipping_quote(request):
     return JsonResponse({"success": True, **out})
 
 
-@login_required
 def MyCart(request):
+    _deny = _guest_or_login(request)
+    if _deny is not None:
+        return _deny
     now = timezone.now()
 
     cart = (
         Cart.objects
-        .filter(user=request.user, is_active=True)
+        .filter(pk=getattr(_shop_cart(request), "pk", None))   # account or guest-session cart
         .prefetch_related(
             Prefetch(
                 "items",
                 queryset=CartItem.objects.filter(
                     is_active=True,
                     is_deleted=False,
-                    product__status="active",
+                    product__status__in=SELLABLE_STATUSES,
+                    product__is_deleted=False,
                 )
                 .select_related("product", "variant")
                 .prefetch_related("product__images", active_promos_prefetch(now)),
@@ -1541,8 +1595,9 @@ def MyCart(request):
 
     # Totals only cover the items that start checked (enough stock or pre-order)
     purchasable_lines = [l for l, it in zip(lines, items) if not it.insufficient_stock]
-    destination = (Address.objects.filter(user=request.user, is_default=True).first()
-                   or Address.objects.filter(user=request.user).first())
+    from Web import guest
+    mine = Address.objects.filter(guest.address_q(request))
+    destination = mine.filter(is_default=True).first() or mine.order_by("-id").first()
     totals = summarize_lines(purchasable_lines, destination=destination)
     from adminpanel import shipping as shipping_rules
     browser = shipping_rules.browser_rules(destination)
@@ -1566,6 +1621,8 @@ def MyCart(request):
         "free_shipping_applied": totals["free_shipping_applied"],
         "free_shipping_threshold": totals["free_shipping_threshold"],
         "final_total": totals["final_total"],
+        "shipping_tax": totals["shipping_tax"],
+        "shipping_tax_percent": totals["shipping_tax_percent"],
         "estimated_date": estimated_date,
         "cart_json": cart_json,
         "weight_based": totals["weight_based"],
@@ -1584,7 +1641,7 @@ def MyOrders(request):
 
     orders = (
         Order.objects
-        .filter(user=request.user)
+        .filter(user=request.user, is_deleted=False)
         .prefetch_related("items", "items__product", "items__product__images","requests")
         .order_by("-created_at")
     )
@@ -1608,6 +1665,7 @@ def OrderDetail(request, order_number):
         ),
         order_number=order_number,
         user=request.user,
+        is_deleted=False,
     )
  
     return render(request, "home/OrderDetail.html", {"order": order})
@@ -1843,7 +1901,7 @@ SORT_FIELD_MAP = {
 #     else:
 #         qs = qs.order_by("-mark_as_new", "-sold", "name")
 
-#     price_bounds = Product.objects.filter(status__in=["active", "featured"]).aggregate(
+#     price_bounds = Product.objects.filter(status__in=["active", "featured"], is_deleted=False).aggregate(
 #         min_price=Min("price"), max_price=Max("price")
 #     )
 
@@ -1928,12 +1986,12 @@ def profile(request):
     recent_transactions = wallet.transactions.order_by("-created_at")[:5]
 
     orders_count = (
-        Order.objects.filter(user=user)
+        Order.objects.filter(user=user, is_deleted=False)
         .exclude(status__in=["cancelled", "returned", "failed"])
         .count()
     )
     pending_orders_count = Order.objects.filter(
-        user=user, status__in=["pending", "processing", "shipped"]
+        user=user, is_deleted=False, status__in=["pending", "processing", "shipped"]
     ).count()
     wishlist_count = WishToBuy.objects.filter(user=user).count()
 
@@ -2341,7 +2399,7 @@ def best_deals(request):
     else:
         deals_qs = deals_qs.order_by("-effective_discount", "-sold")
 
-    deals_qs = deals_qs.select_related("brand").prefetch_related("images", Prefetch("category", queryset=Category.objects.filter(is_active=True)))
+    deals_qs = deals_qs.select_related("brand").prefetch_related("images", Prefetch("category", queryset=Category.objects.filter(is_active=True, is_deleted=False)))
 
     paginator = Paginator(deals_qs, PAGE_SIZE)
     page_obj = paginator.get_page(request.GET.get("page"))
@@ -2752,3 +2810,22 @@ def transaction_history(request):
         "page": Paginator(rows, 20).get_page(request.GET.get("page")),
         "kinds": history.KINDS, "f_kind": kind, "totals": history.totals(user=request.user), "wallet": wallet,
     })
+
+
+
+def best_deals_redirect(request):
+    """Old /best-deals/ link -> product search showing deals (keeps any filters)."""
+    from django.shortcuts import redirect
+    from django.urls import reverse
+    params = request.GET.copy()
+    params["deals"] = "1"
+    return redirect(f"{reverse('home:search-products')}?{params.urlencode()}")
+
+
+def new_arrivals_redirect(request):
+    from django.shortcuts import redirect
+    from django.urls import reverse
+    params = request.GET.copy()
+    params["new"] = "1"
+    params.setdefault("sort", "newest")
+    return redirect(f"{reverse('home:search-products')}?{params.urlencode()}")

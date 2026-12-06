@@ -68,3 +68,51 @@ def product_merchant_sync(sender, instance, raw=False, **kwargs):
     except Exception:
         import logging
         logging.getLogger("storefront.merchant").exception("Could not queue product for Merchant API")
+
+
+# ---------------------------------------------------------------------------
+# Meta Pixel / Conversions API: AddToCart and Purchase (the page events are in the template tag)
+# ---------------------------------------------------------------------------
+def _current_request():
+    try:
+        from analytics.tracking import info_or_none
+        info = info_or_none() or {}
+        return info.get("request")
+    except Exception:
+        return None
+
+
+@receiver(post_save, sender="Web.CartItem", dispatch_uid="storefront_meta_add_to_cart")
+def meta_add_to_cart(sender, instance, created, raw=False, **kwargs):
+    if raw or not created:
+        return
+    request = _current_request()
+    if request is None:
+        return
+    try:
+        from . import meta
+        meta.track("AddToCart", request, meta.product_data(instance.product, instance.variant, instance.price,
+                                                            instance.quantity))
+    except Exception:
+        import logging
+        logging.getLogger("storefront.meta").exception("AddToCart event failed")
+
+
+@receiver(post_save, sender="Web.Order", dispatch_uid="storefront_meta_purchase")
+def meta_purchase(sender, instance, created, raw=False, **kwargs):
+    if raw or not created:
+        return
+    request = _current_request()
+    if request is None:
+        return
+    order = instance
+
+    def fire():  # after commit: the order items exist by then
+        try:
+            from . import meta
+            meta.track("Purchase", request, meta.order_data(order), user=order.user,
+                       address=getattr(order, "shipping_address", None))
+        except Exception:
+            import logging
+            logging.getLogger("storefront.meta").exception("Purchase event failed")
+    transaction.on_commit(fire)

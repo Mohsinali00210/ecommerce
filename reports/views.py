@@ -23,7 +23,7 @@ class SalesReportAPIView(APIView):
         start_date = request.GET.get("start_date")
         end_date = request.GET.get("end_date")
 
-        items = OrderItem.objects.select_related('product', 'order')
+        items = OrderItem.objects.select_related('product', 'order').filter(order__is_deleted=False)
 
         if start_date and end_date:
             items = items.filter(order__created_at__date__range=[start_date, end_date])
@@ -88,6 +88,7 @@ class InventoryReportAPIView(APIView):
 
         # Low Stock
         low_stock = Product.objects.filter(
+            is_deleted=False,
             stock_quantity__gt=0,
             stock_quantity__lte=low_stock_threshold
         ).values(
@@ -96,6 +97,7 @@ class InventoryReportAPIView(APIView):
 
         # Out of Stock
         out_of_stock = Product.objects.filter(
+            is_deleted=False,
             stock_quantity=0
         ).values(
             'name', 'sku', 'stock_quantity'
@@ -114,7 +116,7 @@ class CustomerAnalyticsAPIView(APIView):
     def get(self, request):
 
         # 🔹 Top Buyers (by total spent)
-        top_buyers = Order.objects.values(
+        top_buyers = Order.objects.filter(is_deleted=False, user__isnull=False).values(
             'user__full_name'
         ).annotate(
             total_spent=Sum('total_amount'),
@@ -122,7 +124,7 @@ class CustomerAnalyticsAPIView(APIView):
         ).order_by('-total_spent')[:10]
 
         # 🔹 Repeat Customers (>1 orders)
-        repeat_customers = Order.objects.values(
+        repeat_customers = Order.objects.filter(is_deleted=False, user__isnull=False).values(
             'user__full_name'
         ).annotate(
             total_orders=Count('id'),
@@ -144,7 +146,7 @@ class RevenueProfitAPIView(APIView):
         start_date = request.GET.get("start_date")
         end_date = request.GET.get("end_date")
 
-        items = OrderItem.objects.select_related('product', 'order')
+        items = OrderItem.objects.select_related('product', 'order').filter(order__is_deleted=False)
 
         if start_date and end_date:
             items = items.filter(order__created_at__date__range=[start_date, end_date])
@@ -201,7 +203,7 @@ class OrderStatsAPIView(APIView):
         start_date = request.GET.get("start_date")
         end_date = request.GET.get("end_date")
 
-        orders = Order.objects.all()
+        orders = Order.objects.filter(is_deleted=False)
 
         if start_date and end_date:
             orders = orders.filter(created_at__date__range=[start_date, end_date])

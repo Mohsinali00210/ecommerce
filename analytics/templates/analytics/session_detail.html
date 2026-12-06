@@ -1,0 +1,31 @@
+{% extends "analytics/_layout.html" %}
+{% load analytics_tags %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Visit" subtitle="One visitor session, page by page." no_range=True no_export=True %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card h-100"><div class="card-body small">
+    <table class="table table-sm mb-0">
+      <tr><th>Started</th><td>{{ s.started_at|date:"d M Y H:i:s" }}</td></tr>
+      <tr><th>Last activity</th><td>{{ s.last_activity_at|date:"d M Y H:i:s" }}{% if s.ended_at %} (ended){% endif %}</td></tr>
+      <tr><th>Duration</th><td>{{ s.duration|hms }} &middot; {{ s.page_views }} page{{ s.page_views|pluralize }}{% if s.is_bounce %} &middot; bounce{% endif %}</td></tr>
+      <tr><th>Customer</th><td>{{ s.user.email|default:"anonymous" }}</td></tr>
+      <tr><th>Visitor id</th><td class="an-mono">{{ s.visitor_id }}{% if s.is_returning %} (returning){% endif %}</td></tr>
+      <tr><th>IP</th><td class="an-mono">{% if s.ip_address %}<a href="{% url 'analytics_ip' s.ip_address %}">{{ s.ip_address|ipshow:full_ip }}</a>{% endif %}{% if s.ip_masked %} (masked){% endif %}</td></tr>
+      <tr><th>Location</th><td>{{ s.city }}{% if s.region %}, {{ s.region }}{% endif %}{% if s.country %}, {{ s.country }}{% endif %} <span class="text-muted">{{ s.timezone }}</span></td></tr>
+      <tr><th>Device</th><td>{{ s.device }} &middot; {{ s.browser }} &middot; {{ s.operating_system }}</td></tr>
+      <tr><th>Language</th><td>{{ s.accept_language|default:"-" }}</td></tr>
+      <tr><th>Source</th><td>{{ s.traffic_source }}{% if s.utm_source %} &middot; {{ s.utm_source }}/{{ s.utm_medium }}/{{ s.utm_campaign }}{% endif %}<div class="an-mono text-muted">{{ s.referrer_url|truncatechars:80 }}</div></td></tr>
+      <tr><th>User agent</th><td class="an-mono text-muted">{{ s.user_agent }}</td></tr>
+    </table></div></div></div>
+  <div class="col-lg-7"><div class="card h-100"><div class="card-header">Pages in order</div>
+    <table class="table table-sm small mb-0"><tbody>{% for v in views %}
+      <tr><td class="ps-3 text-nowrap">{{ v.entered_at|date:"H:i:s" }}</td><td class="an-mono">{{ v.page_url|truncatechars:60 }}{% if v.page_title %}<div class="text-muted" style="font-family:inherit">{{ v.page_title|truncatechars:60 }}</div>{% endif %}</td><td class="text-end pe-3">{{ v.time_spent|hms }}</td></tr>
+    {% empty %}<tr><td class="text-muted ps-3 py-3">No pages.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<div class="card"><div class="card-header">Product activity in this visit</div>
+  <table class="table table-sm small mb-0"><tbody>{% for e in events %}
+    <tr><td class="ps-3 text-nowrap">{{ e.event_timestamp|date:"H:i:s" }}</td><td><span class="badge bg-light text-dark border">{{ e.get_event_type_display }}</span></td>
+      <td>{{ e.product.name|truncatechars:50 }}{% if e.sku %} <span class="an-mono text-muted">{{ e.sku }}</span>{% endif %}</td>
+      <td class="text-end pe-3">{% if e.seconds %}{{ e.seconds|hms }}{% elif e.quantity > 1 %}x{{ e.quantity }}{% endif %}</td></tr>
+  {% empty %}<tr><td class="text-muted ps-3 py-3">No product activity.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

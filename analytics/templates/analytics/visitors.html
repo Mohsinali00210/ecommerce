@@ -1,0 +1,51 @@
+{% extends "analytics/_layout.html" %}
+{% load analytics_tags %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Visitor analytics" subtitle="Visits, unique and returning visitors, sessions, devices and traffic sources." %}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Visits (sessions)</div><div class="v">{{ o.visits }}</div><div class="h">{{ o.pages_per_visit }} pages / visit</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Unique visitors</div><div class="v">{{ o.unique }}</div><div class="h">{{ o.new }} new &middot; {{ o.returning }} returning</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Active right now</div><div class="v text-success">{{ o.active_now }}</div><div class="h">last 5 minutes &middot; {{ o.logged_in }} signed-in customers in range</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Page views</div><div class="v">{{ o.page_views }}</div><div class="h">all storefront pages</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Avg. session duration</div><div class="v">{{ o.avg_duration|hms }}</div><div class="h">first to last page</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Bounce rate</div><div class="v">{{ o.bounce_rate }}%</div><div class="h">visits that saw one page</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Returning visitors</div><div class="v">{% if o.unique %}{% widthratio o.returning o.unique 100 %}{% else %}0{% endif %}%</div><div class="h">of unique visitors</div></div></div>
+  <div class="col-6 col-lg-3"><div class="an-kpi"><div class="l">Period</div><div class="v" style="font-size:1rem">{{ r.start|date:"d M Y" }} &ndash; {{ r.end|date:"d M Y" }}</div><div class="h">{{ r.days }} days, by {{ r.group }}</div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">Traffic trend <span class="text-muted small">({{ r.group }})</span></div>
+  <div class="card-body"><div class="an-chart"><canvas id="trafficChart"></canvas></div>
+    {% if not series %}<div class="text-muted small text-center">No visits in this period yet.</div>{% endif %}</div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header">Devices</div><div class="card-body"><div class="an-chart sm"><canvas id="deviceChart"></canvas></div></div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header">Traffic sources</div><div class="card-body"><div class="an-chart sm"><canvas id="sourceChart"></canvas></div></div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">{% include "analytics/_breakdown.html" with title="Browsers" rows=browsers %}</div>
+  <div class="col-lg-4">{% include "analytics/_breakdown.html" with title="Operating systems" rows=systems %}</div>
+  <div class="col-lg-4">{% include "analytics/_breakdown.html" with title="Traffic sources" rows=sources %}</div>
+  <div class="col-lg-4">{% include "analytics/_breakdown.html" with title="Devices" rows=devices %}</div>
+  <div class="col-lg-8">{% include "analytics/_breakdown.html" with title="Browser languages" rows=languages %}</div>
+</div>
+{% endblock %}
+
+{% block analytics_js %}
+<script>
+(function () {
+  var d = {{ chart|safe }};
+  var el = document.getElementById("trafficChart");
+  if (el && d.labels.length) new Chart(el, {type: "line", data: {labels: d.labels, datasets: [
+      {label: "Visits", data: d.visits, borderColor: "#198754", backgroundColor: "rgba(25,135,84,.12)", fill: true, tension: .3},
+      {label: "Unique visitors", data: d.unique, borderColor: "#0d6efd", tension: .3},
+      {label: "Page views", data: d.views, borderColor: "#fd7e14", borderDash: [4, 4], tension: .3}]},
+    options: {maintainAspectRatio: false, interaction: {mode: "index", intersect: false}, scales: {y: {beginAtZero: true, ticks: {precision: 0}}}}});
+  AN.pie("deviceChart", d.devices);
+  AN.pie("sourceChart", d.sources);
+})();
+</script>
+{% endblock %}

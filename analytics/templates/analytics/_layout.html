@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<style>
+  .an-kpi{background:var(--bs-body-bg,#fff);border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:14px 16px;height:100%}
+  .an-kpi .v{font-size:1.45rem;font-weight:700;line-height:1.2}
+  .an-kpi .l{font-size:.78rem;color:#6b7280;text-transform:uppercase;letter-spacing:.03em}
+  .an-kpi .h{font-size:.75rem;color:#6b7280}
+  .an-chart{position:relative;height:300px}
+  .an-chart.sm{height:240px}
+  .an-bar{height:6px;border-radius:4px;background:rgba(25,135,84,.15);overflow:hidden}
+  .an-bar>span{display:block;height:100%;background:#198754}
+  .an-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82rem;word-break:break-all}
+  .an-flag{font-size:.7rem}
+  @media print{
+    .sz-sidebar,.sz-topbar,nav.sz-nav,.d-print-none,header,aside{display:none!important}
+    main,.sz-main,.container-fluid{margin:0!important;padding:0!important;width:100%!important}
+    .card{break-inside:avoid;border:1px solid #ccc!important;box-shadow:none!important}
+    .an-chart{height:240px}
+  }
+</style>
+{% endblock %}
+{% block content %}
+{% block analytics %}{% endblock %}
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'adminpanel/vendor/chartjs/chart.umd.min.js' %}"></script>
+<script>
+window.AN = {
+  palette: ["#198754","#0d6efd","#fd7e14","#6f42c1","#dc3545","#20c997","#ffc107","#6c757d","#0dcaf0","#d63384"],
+  pie: function (id, rows) {
+    var el = document.getElementById(id); if (!el || !rows.length) return;
+    new Chart(el, {type: "doughnut", data: {labels: rows.map(r => r[0]), datasets: [{data: rows.map(r => r[1]),
+      backgroundColor: this.palette}]}, options: {maintainAspectRatio: false, plugins: {legend: {position: "bottom"}}}});
+  }
+};
+</script>
+{% block analytics_js %}{% endblock %}
+{% if printing %}<script>window.addEventListener("load", function () { setTimeout(function () { window.print(); }, 600); });</script>{% endif %}
+{% endblock %}

@@ -116,7 +116,10 @@ class Address(models.Model):
         ('billing', 'Billing'),
         ('shipping', 'Shipping'),
     ]
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="addresses")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="addresses",
+                             null=True, blank=True)
+    # guest checkout: the address belongs to the browser session instead of an account
+    session_key = models.CharField(max_length=40, blank=True, db_index=True)
     address_type = models.CharField(max_length=10, choices=ADDRESS_TYPES, default='shipping')
     full_name = models.CharField(max_length=255)
     phone = models.CharField(max_length=20)
@@ -227,6 +230,7 @@ class AdminAccess(models.Model):
             ("manage_marketing", "Admin: promotions, blog, top bar"),
             ("manage_finance", "Admin: wallet withdrawals"),
             ("view_logs", "Admin: view error & security logs"),
+            ("view_visitor_ips", "Admin: visitor IP history, activity log, order audits"),
             ("manage_roles", "Admin: assign admin roles"),
             ("manage_settings", "Admin: store settings (payments, emails)"),
             ("manage_backups", "Admin: database backups & restore (super admins)"),

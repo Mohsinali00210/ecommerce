@@ -797,7 +797,7 @@ class OrderSerializer(serializers.ModelSerializer):
         return f"ORD-{obj.id}"
     def get_customer_name(self, obj):
         if not obj.user:
-            return "Guest"
+            return f"{obj.customer_name or 'Guest'} (guest)"
         
         # Try these fields in order
         for attr in ["full_name", "name", "email"]:
@@ -898,7 +898,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         return "Guest"
 
     def get_customer_email(self, obj):
-        return getattr(obj.user, "email", "")
+        return obj.customer_email          # account e-mail, or the guest's checkout e-mail
 
     def get_customer_phone(self, obj):
         if obj.shipping_address:

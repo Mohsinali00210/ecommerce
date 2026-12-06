@@ -12,7 +12,8 @@ from .views import (BlogCategoryViewSet, size_chart_form_view,toggle_promotion_s
                     products,addProduct,CategoryViewSet,categories,ProductAttributeViewSet,attributes,
                     AttributeTypesViewSet,BrandViewSet,brands,ProductViewSet,PromotionViewSet,
                     topbar_delete,topbar_toggle,topbar_seed,topbar_reorder,topbar_save,topbar_manage,
-                    admin_withdrawal_reject,admin_withdrawal_approve,admin_withdrawal_list,admin_withdrawal_history )
+                    admin_withdrawal_reject,admin_withdrawal_approve,admin_withdrawal_list,admin_withdrawal_history,
+                    admin_order_delete )
 
 router = DefaultRouter()
 router.register(r'categories', CategoryViewSet, basename='category')
@@ -39,6 +40,7 @@ urlpatterns = [
     path("products/", products, name="products"),
     path("ProductPreview/", ProductPreview, name="ProductPreview"),
     path("Orders/", orders, name="Orders"),
+    path("Orders/<int:pk>/delete/", admin_order_delete, name="admin_order_delete"),
     path("OrdersByStatus/<str:status>/", OrdersByStatus, name="OrdersByStatus"),
     path("GetOrders/", OrdersListAPIView.as_view(), name="GetOrders"),
     path("orderdetail/<int:pk>/", OrderDetailAPIView.as_view(), name="orderdetail"),

@@ -419,3 +419,73 @@ def merchant_preview(request, pk):
         "last_sync": {"status": status.status, "message": status.message,
                       "at": status.synced_at.isoformat() if status and status.synced_at else None} if status else None,
     }, json_dumps_params={"indent": 2, "ensure_ascii": False})
+
+
+# ---------------------------------------------------------------------------
+# Meta Pixel + Conversions API
+# ---------------------------------------------------------------------------
+class MetaForm(forms.ModelForm):
+    meta_capi_token = forms.CharField(required=False, widget=forms.PasswordInput(render_value=False),
+                                      label="Conversions API access token",
+                                      help_text="Leave empty to keep the saved token")
+
+    class Meta:
+        model = SeoSettings
+        fields = ["meta_pixel_enabled", "meta_pixel_id", "meta_capi_enabled", "meta_capi_token",
+                  "meta_test_event_code", "meta_api_version"]
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        _style(self)
+
+    def clean_meta_pixel_id(self):
+        v = (self.cleaned_data.get("meta_pixel_id") or "").strip()
+        if v and not re.fullmatch(r"\d{6,20}", v):
+            raise forms.ValidationError("The Pixel / dataset ID is a number, e.g. 1234567890123456.")
+        return v
+
+    def clean_meta_api_version(self):
+        v = (self.cleaned_data.get("meta_api_version") or "v22.0").strip()
+        if not re.fullmatch(r"v\d{1,2}\.\d", v):
+            raise forms.ValidationError("Like v22.0")
+        return v
+
+    def clean(self):
+        d = super().clean()
+        if (d.get("meta_pixel_enabled") or d.get("meta_capi_enabled")) and not d.get("meta_pixel_id"):
+            self.add_error("meta_pixel_id", "Enter your Pixel ID.")
+        if d.get("meta_capi_enabled") and not (d.get("meta_capi_token") or self.instance.meta_capi_token):
+            self.add_error("meta_capi_token", "Paste the access token from Events Manager.")
+        return d
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        if not self.cleaned_data.get("meta_capi_token"):
+            obj.meta_capi_token = SeoSettings.objects.get(pk=obj.pk).meta_capi_token if obj.pk else ""
+        if commit:
+            obj.save()
+        return obj
+
+
+def meta_settings(request):
+    from .models import MetaEventLog
+    obj = SeoSettings.objects.get_or_create(pk=1)[0]
+    form = MetaForm(request.POST or None, instance=obj)
+    if request.method == "POST":
+        if request.POST.get("action") == "test":
+            from . import meta
+            event = meta.build_event("PageView", request, {"test": True},
+                                     source_url=seo.site_url() + "/")
+            ok, status, msg = meta.send_capi([event])
+            (messages.success if ok else messages.error)(
+                request, f"Test event: {msg}" + (" - check Events Manager > Test events." if ok else ""))
+            return redirect("storefront_meta")
+        if form.is_valid():
+            s = form.save()
+            security_event("meta_pixel_changed", request, severity="INFO", pixel=s.meta_pixel_enabled,
+                           capi=s.meta_capi_enabled, test_code=bool(s.meta_test_event_code))
+            messages.success(request, "Meta Pixel settings saved.")
+            return redirect("storefront_meta")
+        messages.error(request, "Please fix the highlighted fields.")
+    return render(request, "storefront/admin/meta.html", {
+        "form": form, "s": obj, "logs": MetaEventLog.objects.all()[:30], "has_token": bool(obj.meta_capi_token)})

@@ -4,6 +4,8 @@ from django.contrib import admin
 from django.urls import include, path
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from analytics.urls import admin_urlpatterns as analytics_admin_urls
+from analytics.urls import public_urlpatterns as analytics_public_urls
 from couriers.urls import public_urls as courier_public_urls
 from Web.views_public import order_public
 from payments.urls import admin_urlpatterns as payment_admin_urls
@@ -18,6 +20,8 @@ urlpatterns = [
     path('Adminpanel/Couriers/', include('couriers.urls')),
     path('Adminpanel/Payments/', include(payment_admin_urls)),
     path('Adminpanel/Storefront/', include(storefront_admin_urls)),
+    path('Adminpanel/Analytics/', include(analytics_admin_urls)),
+    path('a/', include(analytics_public_urls)),               # analytics beacon
     path('Adminpanel/', include('adminpanel.urls')),
     path('couriers/', include(courier_public_urls)),
     path('order/view/<str:token>/', order_public, name='order_public'),

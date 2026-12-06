@@ -23,10 +23,10 @@ class _Base(Sitemap):
 BUILTIN_PAGES = {
     "home": ("home:home", "Home page", 1.0, "daily"),
     "shop": ("home:search-products", "Shop / all products", 0.8, "daily"),
-    "deals": ("home:best-deals", "Best deals", 0.8, "daily"),
     "blog": ("home:blog", "Blog", 0.6, "weekly"),
     "contact": ("home:Contact", "Contact us", 0.5, "monthly"),
     "track": ("home:track-order", "Track your order", 0.4, "monthly"),
+    "privacy": ("storefront_privacy", "Privacy policy", 0.2, "yearly"),
 }
 CHANGEFREQS = ("always", "hourly", "daily", "weekly", "monthly", "yearly", "never")
 
@@ -122,10 +122,39 @@ class CategorySitemap(_Base):
     priority = 0.7
 
     def items(self):
-        return seo.public_categories().order_by("pk")
+        """Categories with at least one public product; lastmod moves when a product in it changes,
+        so new products get their category re-crawled too."""
+        from django.db.models import Max, Q
+        live = seo.public_products().values("pk")
+        return (seo.public_categories()
+                .annotate(latest=Max("products__modified_at", filter=Q(products__in=live)))
+                .filter(latest__isnull=False).order_by("pk"))
 
     def location(self, obj):
-        return reverse("home:search-products") + f"?category={obj.pk}"
+        return obj.get_absolute_url()          # /category/<slug>/
+
+    def lastmod(self, obj):
+        return max(x for x in (obj.latest, getattr(obj, "modified_at", None)) if x)
+
+
+class BrandSitemap(_Base):
+    changefreq = "weekly"
+    priority = 0.6
+
+    def items(self):
+        from django.db.models import Max, Q
+
+        from products.models import Brand
+        live = seo.public_products().values("pk")
+        return (Brand.objects.filter(is_active=True, is_deleted=False)
+                .annotate(latest=Max("product__modified_at", filter=Q(product__in=live)))
+                .filter(latest__isnull=False).order_by("pk"))
+
+    def location(self, obj):
+        return obj.get_absolute_url()          # /brand/<slug>/
+
+    def lastmod(self, obj):
+        return max(x for x in (obj.latest, getattr(obj, "modified_at", None)) if x)
 
 
 class BlogSitemap(_Base):
@@ -143,4 +172,4 @@ class BlogSitemap(_Base):
 
 
 SITEMAPS = {"pages": StaticSitemap, "products": ProductSitemap, "categories": CategorySitemap,
-            "blog": BlogSitemap}
+            "brands": BrandSitemap, "blog": BlogSitemap}

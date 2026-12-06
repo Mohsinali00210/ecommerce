@@ -151,6 +151,18 @@ function getDropDown(el = "Category",url=`${window.location.origin}/Adminpanel/P
         console.error(err);
     });
 }
+// Delete (soft): the brand is hidden from the shop and admin lists; products keep their data.
+document.addEventListener("click", async function (e) {
+    const btn = e.target.closest("[data-delete-brand]");
+    if (!btn) return;
+    const ok = await Admin.confirm({ title: `Delete “${btn.dataset.name}”?`,
+        text: "The brand disappears from the shop and this list. Its products stay, without a brand page.",
+        confirmText: "Delete" });
+    if (!ok) return;
+    const res = await Admin.api(`${API_BASE_URL}${btn.dataset.deleteBrand}/`, { method: "DELETE" });
+    if (res.ok) { Admin.toast("Brand deleted.", "success"); getBrands(); }
+});
+
 function getBrands(el = "brandsBody") {
     
     fetch(API_BASE_URL, {
@@ -179,6 +191,10 @@ function getBrands(el = "brandsBody") {
                                                 data-bs-toggle="modal"
                                                 data-bs-target="#brandModal">
                                             <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button class="btn btn-outline-danger btn-sm" type="button" title="Delete brand"
+                                                data-delete-brand="${item.id}" data-name="${Admin.esc(item.name)}">
+                                            <i class="bi bi-trash"></i>
                                         </button>
                                     </td>
                                 </tr>`;

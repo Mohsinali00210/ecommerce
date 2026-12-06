@@ -1,0 +1,18 @@
+{% extends "analytics/_layout.html" %}
+{% load analytics_tags %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Visitor IP history" subtitle="Each IP address, its sessions, visitors and accounts. Restricted to staff with the 'visitor IP history' permission; views and exports are logged." show_search=True search_hint="IP, city, e-mail" %}
+<div class="card">
+  <div class="table-responsive"><table class="table table-sm table-hover small mb-0 align-middle">
+    <thead class="table-light"><tr><th class="ps-3">IP address</th><th>Location (approx.)</th><th class="text-end">Sessions</th><th class="text-end">Visitors</th><th class="text-end">Accounts</th><th class="text-end">Page views</th><th>First seen</th><th class="pe-3">Last seen</th></tr></thead>
+    <tbody>{% for x in rows %}
+      <tr><td class="ps-3 an-mono"><a href="{% url 'analytics_ip' x.ip_address %}">{{ x.ip_address|ipshow:full_ip }}</a>{% if x.masked %} <span class="badge bg-light text-dark border an-flag" title="Stored masked">masked</span>{% endif %}
+          {% if ":" in x.ip_address %} <span class="badge bg-light text-dark border an-flag">IPv6</span>{% endif %}</td>
+        <td>{{ x.city|default:"" }}{% if x.city and x.country %}, {% endif %}{{ x.country|default:"-" }}</td>
+        <td class="text-end">{{ x.sessions }}</td><td class="text-end">{{ x.visitors }}</td>
+        <td class="text-end">{% if x.users > 1 %}<span class="badge bg-warning text-dark" title="Several customer accounts used this IP">{{ x.users }}</span>{% else %}{{ x.users }}{% endif %}</td>
+        <td class="text-end">{{ x.views }}</td><td class="text-nowrap">{{ x.first|date:"d M H:i" }}</td><td class="text-nowrap pe-3">{{ x.last|date:"d M H:i" }}</td></tr>
+    {% empty %}<tr><td colspan="8" class="text-center text-muted py-4">No visits in this period.</td></tr>{% endfor %}</tbody></table></div>
+  <div class="card-footer small text-muted">Showing up to 300 IPs, most recent first. Several accounts on one IP can be a shared network (office, mobile carrier) as well as a fraud signal.</div>
+</div>
+{% endblock %}

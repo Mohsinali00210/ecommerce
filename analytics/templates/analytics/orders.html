@@ -1,0 +1,26 @@
+{% extends "analytics/_layout.html" %}
+{% load analytics_tags %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Order audit" subtitle="What was recorded when each order was placed: IP, device, browser, language, approximate location and risk checks. Keep for disputes and chargebacks." show_search=True search_hint="order no., IP, e-mail" %}
+<div class="d-flex gap-2 mb-3 d-print-none">
+  <a href="?{{ r.query }}" class="btn btn-sm {% if not flagged %}btn-dark{% else %}btn-outline-secondary{% endif %}">All orders</a>
+  <a href="?{{ r.query }}&flagged=1" class="btn btn-sm {% if flagged %}btn-warning{% else %}btn-outline-warning{% endif %}"><i class="bi bi-flag me-1"></i>Flagged only</a>
+</div>
+<div class="card"><div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+  <thead class="table-light"><tr><th class="ps-3">Order</th><th>Placed</th><th>Customer</th><th class="text-end">Total</th><th>Payment</th><th>IP</th><th>IP location</th><th>Ships to</th><th>Device</th><th>Terms</th><th class="pe-3">Flags</th></tr></thead>
+  <tbody>{% for a in page %}
+    <tr{% if a.risk_flags %} class="table-warning"{% endif %}>
+      <td class="ps-3 fw-semibold">{{ a.order.order_number }}</td><td class="text-nowrap">{{ a.created_at|date:"d M Y H:i" }}</td>
+      <td>{{ a.order.user.email|default:"-" }}</td><td class="text-end">Rs {{ a.order_total|floatformat:0 }}</td><td>{{ a.payment_method }}</td>
+      <td class="an-mono">{% if a.ip_address %}<a href="{% url 'analytics_ip' a.ip_address %}">{{ a.ip_address|ipshow:full_ip }}</a>{% else %}-{% endif %}</td>
+      <td>{{ a.city }}{% if a.city and a.country_code %}, {% endif %}{{ a.country_code }}</td><td>{{ a.shipping_city }}</td>
+      <td title="{{ a.user_agent }}">{{ a.device }} &middot; {{ a.browser }} &middot; {{ a.operating_system }}<div class="text-muted">{{ a.accept_language|truncatechars:24 }}</div></td>
+      <td>{{ a.terms_version|default:"-" }}</td>
+      <td class="pe-3">{% for f in a.risk_flags %}<span class="badge bg-warning text-dark an-flag">{{ f }}</span> {% endfor %}</td></tr>
+  {% empty %}<tr><td colspan="11" class="text-center text-muted py-4">No orders in this period.</td></tr>{% endfor %}</tbody></table></div>
+  {% if page.paginator.num_pages > 1 %}<div class="card-footer small d-print-none">Page {{ page.number }} of {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a class="ms-2" href="?{{ r.query }}&q={{ q|urlencode }}{% if flagged %}&flagged=1{% endif %}&page={{ page.next_page_number }}">Next</a>{% endif %}</div>{% endif %}
+</div>
+<div class="small text-muted mt-2">A browser never sends its MAC address to a website, so it can't be recorded; the visitor id cookie, user agent and IP identify the device instead.
+  Flags: several orders from one IP in 24 h, IP outside {{ settings.home_country }}, account created in the last hour, automated client.</div>
+{% endblock %}

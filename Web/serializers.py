@@ -301,6 +301,7 @@ class PlaceOrderSerializer(serializers.Serializer):
     # "cod" (default), "bank", "online" or "online:<gateway code>" (e.g. online:jazzcash)
     payment_method = serializers.CharField(max_length=40, default="cod")
     payment_gateway = serializers.SlugField(max_length=40, required=False, allow_blank=True)
+    guest_email = serializers.EmailField(required=False, allow_blank=True)  # guest checkout only
 
     def validate_payment_method(self, value):
         from payments.services import split_method
@@ -315,9 +316,8 @@ class PlaceOrderSerializer(serializers.Serializer):
     )
  
     def validate_address_id(self, value):
-        user = self.context["request"].user
- 
-        if not Address.objects.filter(id=value, user=user).exists():
+        from Web import guest
+        if not Address.objects.filter(guest.address_q(self.context["request"])).filter(id=value).exists():
             raise serializers.ValidationError("Invalid address.")
  
         return value
@@ -325,7 +325,8 @@ class PlaceOrderSerializer(serializers.Serializer):
     @transaction.atomic
     def create(self, validated_data):
         request = self.context["request"]
-        user = request.user
+        from Web import guest
+        user = request.user if request.user.is_authenticated else None   # None = guest checkout
  
         # -------------------------------------------------
         # CHECKOUT ITEMS (session only - the client never sends prices)
@@ -335,7 +336,9 @@ class PlaceOrderSerializer(serializers.Serializer):
         if not checkout_items:
             raise serializers.ValidationError("No checkout items found.")
  
-        address = Address.objects.get(id=validated_data["address_id"], user=user)
+        address = Address.objects.filter(guest.address_q(request)).get(id=validated_data["address_id"])
+
+        guest_email = (validated_data.get("guest_email") or "").strip().lower()
  
         # -------------------------------------------------
         # PRODUCT / VARIANT IDS
@@ -453,12 +456,16 @@ class PlaceOrderSerializer(serializers.Serializer):
         # -------------------------------------------------
         order = Order.objects.create(
             user=user,
+            guest_name=(address.full_name or "")[:255] if user is None else "",
+            guest_email=guest_email if user is None else "",
+            guest_phone=(address.phone or "")[:30] if user is None else "",
             shipping_address=address,
             billing_address=address,
             payment_method=method,
             payment_status="pending",
             status="pending",
             shipping_charges=totals["shipping_total"],
+            shipping_tax=totals.get("shipping_tax", 0),
             subtotal=goods_total,
             total_amount=totals["final_total"],
             # If your Order model has a discount column, store it too:
@@ -486,7 +493,9 @@ class PlaceOrderSerializer(serializers.Serializer):
         purchased = Q()
         for product, variant, qty, priced in lines:
             purchased |= Q(product=product, variant=variant)  # variant=None matches NULL
-        CartItem.objects.filter(cart__user=user).filter(purchased).delete()
+        cart = guest.get_cart(request)
+        if cart is not None:
+            CartItem.objects.filter(cart=cart).filter(purchased).delete()
 
 
         self.payment = payment_services.create_for_order(order, method, gateway)

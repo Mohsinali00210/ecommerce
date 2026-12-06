@@ -109,3 +109,34 @@ def google_merchant_feed(request):
            f"{_tag('title', s.site_name)}{_tag('link', seo.site_url() + '/')}"
            f"{_tag('description', s.default_description)}" + "".join(items) + "</channel></rss>")
     return HttpResponse(xml, content_type="application/xml; charset=utf-8")
+
+
+def meta_pending_events(request):
+    """Browser Pixel events queued by the server (AJAX add to cart), same ids as the Conversions API."""
+    from django.http import JsonResponse
+
+    from . import meta
+    resp = JsonResponse({"events": meta.pop_pending(request) if meta.browser_on() else []})
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
+def privacy_policy(request):
+    """Privacy policy built from the live settings, so it always matches what the shop really does."""
+    from django.conf import settings as dj
+    from django.shortcuts import render
+
+    from analytics.models import AnalyticsSettings
+    from payments.models import PaymentGateway
+
+    from . import meta
+    s = SeoSettings.get()
+    a = AnalyticsSettings.get()
+    gateways = [g.name for g in PaymentGateway.objects.filter(is_active=True) if g.configured and g.code != "test"]
+    return render(request, "storefront/privacy.html", {
+        "s": s, "a": a, "gateways": gateways,
+        "meta_on": meta.pixel_on(s) or meta.capi_on(s), "meta_capi": meta.capi_on(s),
+        "google_on": bool(s.merchant_feed_enabled or s.merchant_api_enabled or s.google_analytics_id),
+        "analytics_ga": bool(s.google_analytics_id),
+        "version": getattr(dj, "TERMS_VERSION", ""),
+    })

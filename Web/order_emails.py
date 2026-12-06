@@ -81,13 +81,13 @@ def send_order_confirmation(self, order_id):
     from adminpanel.models import StoreSettings
     from Web.models import Order
     order = Order.objects.select_related("user", "shipping_address").filter(pk=order_id).first()
-    if not order or not order.user or not order.user.email:
+    if not order or not order.customer_email:      # account e-mail, or the guest's checkout e-mail
         return "skipped"
     if not StoreSettings.get().email_order_confirmation:
         return "disabled"
     items = order.items.select_related("product", "variant").prefetch_related("product__images")
     try:
-        _send(order.user.email, f"Order #{order.order_number} confirmed - Shan Zee",
+        _send(order.customer_email, f"Order #{order.order_number} confirmed - Shan Zee",
               "Web/emails/order_confirmation.html",
               {"order": order, "order_items": items, "order_url": order_link(order),
                "site_url": settings.SITE_URL})
@@ -118,8 +118,8 @@ def send_admin_new_order(self, order_id):
 def send_order_status_email(self, order_id, status):
     from adminpanel.models import StoreSettings
     from Web.models import Order
-    order = Order.objects.select_related("user").filter(pk=order_id).first()
-    if not order or not order.user or not order.user.email:
+    order = Order.objects.select_related("user", "shipping_address").filter(pk=order_id).first()
+    if not order or not order.customer_email:      # account e-mail, or the guest's checkout e-mail
         return "skipped"
     if order.status != status:
         return "stale"  # changed again before we got here; the newer email covers it
@@ -129,7 +129,7 @@ def send_order_status_email(self, order_id, status):
                                               f"Your order is now: {order.get_status_display()}."))
     shipment = _shipment(order)
     try:
-        _send(order.user.email, f"{title} - Order #{order.order_number}", "Web/emails/order_status.html",
+        _send(order.customer_email, f"{title} - Order #{order.order_number}", "Web/emails/order_status.html",
               {"order": order, "title": title, "message": message, "status": status,
                "status_label": order.get_status_display(), "shipment": shipment,
                "order_url": order_link(order), "site_url": settings.SITE_URL,

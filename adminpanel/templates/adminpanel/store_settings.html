@@ -42,9 +42,13 @@
           <a href="{% url 'storefront_home_features' %}" class="small">Home page features</a>
         </div>
         <div class="card-body row g-3">
+          <div class="col-12"><div class="form-check form-switch">{{ form.guest_checkout_enabled }} <label class="form-check-label" for="{{ form.guest_checkout_enabled.id_for_label }}">Guest checkout (order without an account)</label></div>
+            <div class="small text-muted">Signed-out visitors can add to cart and place orders; an e-mail is optional. Unused guest accounts are removed after 30 days.</div></div>
           <div class="col-12"><div class="form-check form-switch">{{ form.free_shipping_enabled }} <label class="form-check-label" for="{{ form.free_shipping_enabled.id_for_label }}">Free shipping above an order amount</label></div></div>
           <div class="col-sm-6"><label class="form-label small" for="{{ form.free_shipping_threshold.id_for_label }}">Free shipping from (Rs, after discounts)</label>{{ form.free_shipping_threshold }}{% for e in form.free_shipping_threshold.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
           <div class="col-sm-6"><label class="form-label small" for="{{ form.max_shipping_charge.id_for_label }}">Maximum shipping per order (Rs, 0 = no cap)</label>{{ form.max_shipping_charge }}{% for e in form.max_shipping_charge.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+          <div class="col-sm-6"><label class="form-label small" for="{{ form.shipping_tax_percent.id_for_label }}">Tax on shipping (%)</label>{{ form.shipping_tax_percent }}{% for e in form.shipping_tax_percent.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            <div class="form-text small">Added to the courier shipping charge, shown as its own line in the cart and checkout. 0 = no tax.</div></div>
           <div class="col-12"><div class="form-check form-switch">{{ form.weight_shipping_enabled }} <label class="form-check-label" for="{{ form.weight_shipping_enabled.id_for_label }}">Weight-based shipping (charge by parcel weight and zone)</label></div>
             <div class="small text-muted">Uses the default tariff in <a href="{% url 'couriers:tariffs' %}">Shipping rates</a>. Products without a weight keep their flat charge.</div></div>
           <div class="col-12 small text-muted">Used by the cart, checkout, order placement, product pages, quick view, the home page "Free Shipping" tile ({threshold}) and the Google product feed. Products marked "Free shipping" always ship free.</div>

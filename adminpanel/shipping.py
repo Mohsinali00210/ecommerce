@@ -41,7 +41,17 @@ def rules():
         "free_threshold": s.free_shipping_threshold or ZERO,
         "max_shipping": cap if cap > 0 else None,
         "weight_enabled": bool(getattr(s, "weight_shipping_enabled", False)),
+        "tax_percent": Decimal(getattr(s, "shipping_tax_percent", 0) or 0),
     }
+
+
+def shipping_tax(amount, r=None):
+    """Tax on the shipping charge the customer pays (Store settings > Tax on shipping %)."""
+    r = r or rules()
+    pct = r.get("tax_percent") or ZERO
+    if not pct or not amount:
+        return ZERO
+    return (Decimal(amount) * pct / Decimal("100")).quantize(Decimal("0.01"))
 
 
 def cap(raw_total):
@@ -101,6 +111,7 @@ def totals(subtotal, discount, shipping_raw, weight_charge=None):
     free_by_threshold = bool(r["free_enabled"] and goods > 0 and goods >= r["free_threshold"]
                              and shipping_raw > 0)
     shipping_total = ZERO if free_by_threshold else capped_total
+    tax = shipping_tax(shipping_total, r)
     return {
         "subtotal": subtotal,
         "discount": discount,
@@ -110,7 +121,9 @@ def totals(subtotal, discount, shipping_raw, weight_charge=None):
         "free_shipping_applied": free_by_threshold,
         "free_shipping_threshold": r["free_threshold"] if r["free_enabled"] else None,
         "max_shipping": r["max_shipping"],
-        "final_total": goods + shipping_total,
+        "shipping_tax": tax,
+        "shipping_tax_percent": r["tax_percent"],
+        "final_total": goods + shipping_total + tax,
     }
 
 
@@ -155,6 +168,7 @@ def browser_rules(destination=None):
     out = {
         "max_shipping": float(r["max_shipping"]) if r["max_shipping"] is not None else None,
         "free_threshold": float(r["free_threshold"]) if r["free_enabled"] else None,
+        "shipping_tax_percent": float(r["tax_percent"] or 0),
         "weight": None,
     }
     if t:
@@ -176,12 +190,12 @@ def product_note(product, price, destination=None):
         return {"kind": "none"}
     if product.free_shipping:
         return {"kind": "free_item"}
-    note = {"kind": "paid"}
+    note = {"kind": "paid", "tax_percent": r["tax_percent"]}
     if r["free_enabled"] and r["free_threshold"] > 0:
         if price >= r["free_threshold"]:
             return {"kind": "free_threshold", "threshold": r["free_threshold"]}
         note = {"kind": "add_more", "threshold": r["free_threshold"],
-                "remaining": r["free_threshold"] - price}
+                "remaining": r["free_threshold"] - price, "tax_percent": r["tax_percent"]}
     t = tariff()
     grams = line_weight_grams(product)
     if t and grams > 0:
@@ -217,4 +231,5 @@ def product_shipping_price(product, price):
         ship = max(all_zone_charges(t, grams).values())
     else:
         ship = (product.shipping_charges or ZERO) + (product.additional_shipping_charges or ZERO)
-    return cap(ship)
+    ship = cap(ship)
+    return ship + shipping_tax(ship, r)          # the price shown to Google includes the tax

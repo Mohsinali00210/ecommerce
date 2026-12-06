@@ -1,0 +1,14 @@
+<div class="card h-100">
+  <div class="card-header">{{ title }}</div>
+  <div class="card-body p-0">
+    <table class="table table-sm mb-0 small align-middle">
+      <tbody>
+      {% for x in rows %}
+        <tr><td class="ps-3" style="width:45%">{{ x.label|truncatechars:40 }}</td>
+          <td><div class="an-bar"><span style="width:{{ x.pct }}%"></span></div></td>
+          <td class="text-end">{{ x.n }}</td><td class="text-end pe-3 text-muted">{{ x.pct }}%</td></tr>
+      {% empty %}<tr><td class="text-muted ps-3 py-3">No data yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

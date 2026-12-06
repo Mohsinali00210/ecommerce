@@ -5,17 +5,29 @@ from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 from django.db import models
 from django.utils import timezone
-from django.utils.functional import LazyObject
+from django.utils.functional import cached_property
 
 from couriers.crypto import EncryptedTextField
 
 
-class PrivateStorage(LazyObject):
-    """Bank receipts are personal data: kept outside MEDIA_ROOT and only served
-    through a view that checks the user (never by the public web server)."""
+class PrivateStorage(FileSystemStorage):
+    """Bank receipts are personal data: kept outside MEDIA_ROOT and only served through a view
+    that checks the user (never by the public web server, so no base_url).
+    The folder is read from settings.PRIVATE_MEDIA_ROOT when first used (and again if that
+    setting changes), exactly like Django's own storage does with MEDIA_ROOT."""
 
-    def _setup(self):
-        self._wrapped = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT), base_url=None)
+    def __init__(self):
+        super().__init__(base_url=None)
+
+    @cached_property
+    def base_location(self):
+        return str(settings.PRIVATE_MEDIA_ROOT)
+
+    def _clear_cached_properties(self, setting, **kwargs):
+        super()._clear_cached_properties(setting, **kwargs)
+        if setting == "PRIVATE_MEDIA_ROOT":
+            self.__dict__.pop("base_location", None)
+            self.__dict__.pop("location", None)
 
 
 private_storage = PrivateStorage()

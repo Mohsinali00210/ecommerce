@@ -30,7 +30,7 @@
                     <td style="padding:32px 36px;">
 
                         <p style="font-size:16px;color:#1c1f1d;margin:0 0 16px;">
-                            Hi {{ order.user.full_name|default:"there" }},
+                            Hi {{ order.customer_name|default:"there" }},
                         </p>
 
                         <h2 style="color:#1f3d2f;margin:0 0 12px;">
@@ -149,6 +149,7 @@
                                         {% endif %}
                                     </td>
                                 </tr>
+                                {% if order.shipping_tax %}<tr><td style="color:#555;">Shipping tax</td><td align="right">RS {{ order.shipping_tax|floatformat:2 }}</td></tr>{% endif %}
 
                                 <tr>
                                     <td colspan="2">

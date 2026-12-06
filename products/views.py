@@ -28,7 +28,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 
 from rest_framework.permissions import BasePermission
-from accounts.error_logging import log_error
+from accounts.error_logging import log_error, security_event
 
 class IsSuperUser(BasePermission):
     """Name kept for compatibility: now means "staff whose role allows this
@@ -103,14 +103,9 @@ class CategoryViewSet(viewsets.ModelViewSet):
         serializer.save(created_by=self.request.user)
 
     def perform_destroy(self, instance):
-        # Soft delete the category and everything under it (children would
-        # otherwise stay "active" but unreachable).
-        ids, frontier = [instance.pk], [instance.pk]
-        while frontier:
-            frontier = list(Category.objects.filter(parent_id__in=frontier, is_deleted=False)
-                            .values_list("pk", flat=True))
-            ids.extend(frontier)
-        Category.objects.filter(pk__in=ids).update(is_deleted=True)
+        # Soft delete the category and everything under it (is_deleted=True, is_active=False)
+        from products.soft_delete import soft_delete
+        soft_delete(instance, self.request.user)
 
 
 
@@ -158,7 +153,7 @@ class ProductAttributeViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         except Exception as exc:
-            log_error(request, e, 500)
+            log_error(request, exc, 500)
             self.log_exception(
                 request,
                 exc,
@@ -175,8 +170,8 @@ class ProductAttributeViewSet(viewsets.ModelViewSet):
         serializer.save(created_by=self.request.user)
 
     def perform_destroy(self, instance):
-        instance.is_deleted = True
-        instance.save()
+        from products.soft_delete import soft_delete
+        soft_delete(instance, self.request.user)          # is_deleted=True, is_active=False
 
 class BrandViewSet(viewsets.ModelViewSet):
     serializer_class = BrandSerializer
@@ -222,7 +217,7 @@ class BrandViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         except Exception as exc:
-            log_error(request, e, 500)
+            log_error(request, exc, 500)
             self.log_exception(
                 request,
                 exc,
@@ -237,8 +232,8 @@ class BrandViewSet(viewsets.ModelViewSet):
         serializer.save(created_by=self.request.user)
 
     def perform_destroy(self, instance):
-        instance.is_deleted = True
-        instance.save()
+        from products.soft_delete import soft_delete
+        soft_delete(instance, self.request.user)          # is_deleted=True, is_active=False
 
 
 # Changes vs. your current ProductViewSet:
@@ -402,7 +397,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         except Exception as exc:
-            log_error(request, e, 500)
+            log_error(request, exc, 500)
             self.log_exception(
                 request,
                 exc,
@@ -431,10 +426,10 @@ class ProductViewSet(viewsets.ModelViewSet):
         serializer.save(modified_by=self.request.user)
 
     def destroy(self, request, *args, **kwargs):
-        # Soft delete implementation
-        instance = self.get_object()
-        instance.is_deleted = True
-        instance.save()
+        # Soft delete: hidden everywhere (is_deleted=True, is_active=False); orders keep the product
+        from products.soft_delete import soft_delete
+        soft_delete(self.get_object(), request.user)
+        security_event("product_deleted", request, severity="INFO", product=kwargs.get("pk"))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 class PromotionViewSet(viewsets.ModelViewSet):
@@ -469,7 +464,7 @@ class PromotionViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         except Exception as exc:
-            log_error(request, e, 500)
+            log_error(request, exc, 500)
             self.log_exception(
                 request,
                 exc,
@@ -596,7 +591,7 @@ class OrdersListAPIView(generics.ListAPIView):
     def get_queryset(self):
         user = self.request.user
         seen_log = OrderSeenLog.objects.filter( order=OuterRef('pk'), user=user )
-        qs = (Order.objects.annotate(is_seen=Exists(seen_log)).order_by("-created_at"))
+        qs = (Order.objects.filter(is_deleted=False).annotate(is_seen=Exists(seen_log)).order_by("-created_at"))
 
         status_filter = self.request.GET.get("status")
         payment_filter = self.request.GET.get("payment")
@@ -2112,3 +2107,16 @@ def topbar_seed(request):
     return JsonResponse({"success": True})
  
  
+
+
+@require_POST
+def admin_order_delete(request, pk):
+    """Admin > Orders > Delete: soft delete (is_deleted=True, is_active=False).
+    Stock is not changed: cancel the order first if its items should go back on sale."""
+    from django.http import JsonResponse
+
+    from products.soft_delete import soft_delete
+    order = get_object_or_404(Order, pk=pk, is_deleted=False)
+    soft_delete(order, request.user)
+    security_event("order_deleted", request, severity="WARNING", order=order.order_number)
+    return JsonResponse({"success": True})

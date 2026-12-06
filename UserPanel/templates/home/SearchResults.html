@@ -8,10 +8,14 @@
     <div class="container-xl">
       <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small">
         <li class="breadcrumb-item"><a href="{% url 'home:home' %}">Home</a></li>
-        <li class="breadcrumb-item active">Search</li>
+        {% if page_category %}<li class="breadcrumb-item"><a href="{% url 'home:search-products' %}">Shop</a></li>
+        <li class="breadcrumb-item active">{{ page_category.name }}</li>
+        {% elif page_brand %}<li class="breadcrumb-item"><a href="{% url 'home:search-products' %}">Shop</a></li>
+        <li class="breadcrumb-item active">{{ page_brand.name }}</li>
+        {% else %}<li class="breadcrumb-item active">Search</li>{% endif %}
       </ol></nav>
       <h1 class="font-display mb-0">
-        {% if query %}Results for &ldquo;{{ query }}&rdquo;{% else %}Shop All{% endif %}
+        {% if query %}Results for &ldquo;{{ query }}&rdquo;{% elif page_category %}{{ page_category.name }}{% elif page_brand %}{{ page_brand.name }}{% elif deals_only %}Best Deals{% elif new_only %}New Arrivals{% else %}Shop All{% endif %}
       </h1>
       <div class="small text-muted-custom mt-1">{{ result_count }} product{{ result_count|pluralize }} found</div>
     </div>
@@ -23,8 +27,20 @@
 
         <!-- ============ FILTER SIDEBAR ============ -->
         <div class="col-lg-3">
-          <form method="get" id="filterForm">
+          <form method="get" id="filterForm" action="{% url 'home:search-products' %}">
             <input type="text" name="q" value="{{ query }}" class="form-control mb-3" placeholder="Search products&hellip;">
+
+            <!-- Quick filters: best deals / new arrivals -->
+            <div class="mb-4">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" name="deals" value="1" id="f-deals" {% if deals_only %}checked{% endif %}>
+                <label class="form-check-label small" for="f-deals"><i class="bi bi-lightning-charge-fill text-warning me-1"></i>Best deals only</label>
+              </div>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" name="new" value="1" id="f-new" {% if new_only %}checked{% endif %}>
+                <label class="form-check-label small" for="f-new"><i class="bi bi-stars me-1"></i>New arrivals only</label>
+              </div>
+            </div>
 
             <!-- Price range -->
             <div class="mb-4">
@@ -44,8 +60,8 @@
                 <div class="fw-semibold mb-2">Category</div>
                 {% for cat in category_facets %}
                   <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="category" value="{{ cat.id }}"
-                           id="cat-{{ cat.id }}" {% if cat.id|stringformat:"s" in selected_category_ids %}checked{% endif %}>
+                    <input class="form-check-input" type="checkbox" name="category" value="{{ cat.slug }}"
+                           id="cat-{{ cat.id }}" {% if cat.slug in selected_category_slugs %}checked{% endif %}>
                     <label class="form-check-label small" for="cat-{{ cat.id }}">
                       {{ cat.name }} <span class="text-muted-custom">({{ cat.count }})</span>
                     </label>
@@ -60,8 +76,8 @@
                 <div class="fw-semibold mb-2">Brand</div>
                 {% for brand in brand_facets %}
                   <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="brand" value="{{ brand.id }}"
-                           id="brand-{{ brand.id }}" {% if brand.id|stringformat:"s" in selected_brand_ids %}checked{% endif %}>
+                    <input class="form-check-input" type="checkbox" name="brand" value="{{ brand.slug }}"
+                           id="brand-{{ brand.id }}" {% if brand.slug in selected_brand_slugs %}checked{% endif %}>
                     <label class="form-check-label small" for="brand-{{ brand.id }}">
                       {{ brand.name }} <span class="text-muted-custom">({{ brand.count }})</span>
                     </label>
@@ -106,7 +122,7 @@
             {% endfor %}
 
             <button type="submit" class="btn btn-brass w-100"><i class="bi bi-funnel-fill me-1"></i>Apply Filters</button>
-            {% if query or min_price or max_price or selected_category_ids or selected_brand_ids or selected_tag_slugs or selected_options %}
+            {% if query or min_price or max_price or selected_category_slugs or selected_brand_slugs or selected_tag_slugs or selected_options or deals_only or new_only %}
               <a href="{% url 'home:search-products' %}" class="btn btn-outline-ink w-100 mt-2"><i class="bi bi-x-circle me-1"></i>Clear All</a>
             {% endif %}
           </form>
@@ -119,8 +135,10 @@
             <div class="small text-muted-custom">Showing {{ products.start_index }}&ndash;{{ products.end_index }} of {{ result_count }}</div>
             <form method="get" class="d-flex align-items-center gap-2" id="sortForm">
               <input type="hidden" name="q" value="{{ query }}">
-              {% for c in selected_category_ids %}<input type="hidden" name="category" value="{{ c }}">{% endfor %}
-              {% for b in selected_brand_ids %}<input type="hidden" name="brand" value="{{ b }}">{% endfor %}
+              {% for c in selected_category_slugs %}<input type="hidden" name="category" value="{{ c }}">{% endfor %}
+              {% for b in selected_brand_slugs %}<input type="hidden" name="brand" value="{{ b }}">{% endfor %}
+              {% if deals_only %}<input type="hidden" name="deals" value="1">{% endif %}
+              {% if new_only %}<input type="hidden" name="new" value="1">{% endif %}
               {% for t in selected_tag_slugs %}<input type="hidden" name="tag" value="{{ t }}">{% endfor %}
               {% for opt_name, opt_values in selected_options.items %}
                 {% for v in opt_values %}<input type="hidden" name="opt_{{ opt_name }}" value="{{ v }}">{% endfor %}

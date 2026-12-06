@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Meta Pixel{% endblock %}
+{% block content %}
+<div class="sz-page-head">
+  <div><h2>Meta Pixel &amp; Conversions API</h2><p>Track visitors and conversions for Facebook / Instagram ads: PageView, ViewContent, AddToCart, InitiateCheckout, Purchase.</p></div>
+  <a href="{% url 'storefront_seo' %}" class="btn btn-outline-secondary btn-sm">SEO settings</a>
+</div>
+{% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} small">{{ m }}</div>{% endfor %}
+
+<div class="row g-3">
+  <div class="col-xl-6">
+    <form method="post" class="card mb-3">{% csrf_token %}
+      <div class="card-header">Settings
+        {% if s.meta_pixel_enabled %}<span class="badge bg-success ms-1">Pixel on</span>{% endif %}
+        {% if s.meta_capi_enabled %}<span class="badge bg-success ms-1">Conversions API on</span>{% endif %}
+        {% if s.meta_test_event_code %}<span class="badge bg-warning text-dark ms-1">Test mode</span>{% endif %}</div>
+      <div class="card-body row g-3">
+        {% if form.non_field_errors %}<div class="col-12 alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}
+        {% for field in form %}
+          {% if field.field.widget.input_type == "checkbox" %}
+            <div class="col-12"><div class="form-check form-switch">{{ field }} <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{% if field.name == "meta_pixel_enabled" %}Meta Pixel (browser){% else %}Conversions API (server){% endif %}</label></div>
+              {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+              {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+          {% else %}
+            {% include "storefront/admin/_f.html" with f=field col="col-md-6" %}
+            {% if field.name == "meta_capi_token" and has_token %}<div class="col-md-6 small text-success align-self-center"><i class="bi bi-check-circle"></i> A token is saved.</div>{% endif %}
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="card-footer d-flex gap-2">
+        <button class="btn btn-primary">Save</button>
+        <button class="btn btn-outline-secondary" name="action" value="test" {% if not s.meta_capi_enabled %}disabled title="Switch the Conversions API on and save first"{% endif %}><i class="bi bi-send me-1"></i>Send test event</button>
+      </div>
+    </form>
+
+    <div class="card"><div class="card-header">Recent Conversions API calls</div>
+      <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+        <thead class="table-light"><tr><th class="ps-3">When</th><th>Event</th><th>Result</th><th class="pe-3">Event id</th></tr></thead>
+        <tbody>{% for l in logs %}<tr>
+          <td class="ps-3 text-nowrap">{{ l.created_at|date:"d M H:i:s" }}</td>
+          <td>{{ l.event_name }}{% if l.test %} <span class="badge bg-warning text-dark">test</span>{% endif %}</td>
+          <td>{% if l.ok %}<span class="text-success"><i class="bi bi-check-circle"></i>{% else %}<span class="text-danger"><i class="bi bi-x-circle"></i>{% endif %} {{ l.message|truncatechars:90 }}</span></td>
+          <td class="pe-3 font-monospace">{{ l.event_id|truncatechars:14 }}</td></tr>
+        {% empty %}<tr><td colspan="4" class="text-muted ps-3 py-3">Nothing sent yet.</td></tr>{% endfor %}</tbody></table></div></div>
+  </div>
+
+  <div class="col-xl-6">
+    <div class="card mb-3"><div class="card-header">Setup steps</div>
+      <div class="card-body small">
+        <ol class="ps-3 mb-0">
+          <li class="mb-2">Open <b>business.facebook.com</b> &rarr; <b>Events Manager</b> &rarr; <b>Connect data sources</b> &rarr; <b>Web</b>. Name it (e.g. Shan Zee) and enter your website address. Choose <em>set up manually</em>.</li>
+          <li class="mb-2">Copy the <b>Dataset / Pixel ID</b> (a long number) into <em>Pixel ID</em> above, tick <b>Meta Pixel</b>, save.</li>
+          <li class="mb-2">In Events Manager open the pixel &rarr; <b>Settings</b> &rarr; <b>Conversions API</b> &rarr; <b>Generate access token</b>. Paste it above, tick <b>Conversions API</b>, save.</li>
+          <li class="mb-2">Events Manager &rarr; <b>Test events</b>: copy the test code (e.g. TEST12345) into <em>Test event code</em>, save, click <b>Send test event</b>, then open your shop and view a product, add to cart, go to checkout and place a COD order. Each event should show <em>Browser</em> and <em>Server</em>, marked <em>Deduplicated</em>.</li>
+          <li class="mb-2"><b>Clear the test code</b> and save: from then on events count for your ads.</li>
+          <li class="mb-2">Business settings &rarr; <b>Brand safety &rarr; Domains</b>: add and verify your domain. In Events Manager &rarr; <b>Aggregated event measurement</b>, put <em>Purchase</em> first.</li>
+          <li>Optional: Commerce Manager &rarr; Catalog &rarr; Data sources &rarr; <b>Data feed</b> with <code>{{ request.scheme }}://{{ request.get_host }}{% url 'storefront_merchant_feed' %}</code> so product ads can use your catalog. Event content ids are product SKUs, the same ids as the feed.</li>
+        </ol>
+      </div></div>
+    <div class="card"><div class="card-header">What is sent</div>
+      <div class="card-body small">
+        <table class="table table-sm mb-2">
+          <tr><th>PageView</th><td>every shop page (browser)</td></tr>
+          <tr><th>ViewContent</th><td>product page: SKU, name, price</td></tr>
+          <tr><th>AddToCart</th><td>item added: SKU, quantity, price</td></tr>
+          <tr><th>InitiateCheckout</th><td>checkout page: items, total</td></tr>
+          <tr><th>Purchase</th><td>order placed: order number, items, total (PKR)</td></tr>
+        </table>
+        For matching, the server sends the visitor's IP, browser, the <code>_fbp</code>/<code>_fbc</code> cookies and, for signed-in customers,
+        e-mail, phone, name, city and customer id <b>SHA-256 hashed</b>. Bots and browsers with Do Not Track (if enabled in Analytics &gt; Privacy) are skipped.
+        Mention Meta Pixel in your privacy policy.
+      </div></div>
+  </div>
+</div>
+{% endblock %}
