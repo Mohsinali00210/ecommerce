@@ -508,7 +508,13 @@ class AttributeTypesViewSet(viewsets.ModelViewSet):
         return Attribute_Types.objects.filter(is_deleted=False)
 @staff_required
 def categories(request):
-    return render(request, "categories/categories.html")
+    from storefront import seo
+    from storefront.models import SeoSettings
+    s = SeoSettings.get()
+    return render(request, "categories/categories.html", {"seo_preview": {
+        "title": s.category_title_template, "description": s.category_description_template,
+        "site_name": s.site_name, "suffix": s.title_suffix, "default_description": s.default_description,
+        "site": seo.site_url()}})
 
 @staff_required
 def attributes(request):

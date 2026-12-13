@@ -201,6 +201,8 @@
                     <div class="col-12"><label class="form-label">Meta Title</label>{{ form.meta_title }}</div>
                     <div class="col-12"><label class="form-label">Meta Description</label>{{ form.meta_description }}</div>
                     <div class="col-12"><label class="form-label">Focus Keywords</label>{{ form.focus_keywords }}</div>
+                    {% if product %}<div class="col-12 small text-muted">Social sharing, canonical, hide from search, image alt texts and the address:
+                      <a href="{% url 'storefront_seo_item' 'product' product.pk %}">open the full SEO editor</a>.</div>{% endif %}
                 </div>
             </div>
 
@@ -459,7 +461,13 @@ editSizeBtn.addEventListener('click', function () {
 <script>
 $(document).ready(function () {
 
+    // Existing products keep their address (slug) and SKU: changing them breaks links, Google
+    // results and stock references. The address can be changed on purpose in SEO > Edit, which
+    // also adds a 301 redirect from the old one.
+    const IS_EDIT = {% if product %}true{% else %}false{% endif %};
+
     function generateIdentifiers() {
+        if (IS_EDIT) return;
 
         // -----------------------------------------
         // 1. PRODUCT NAME

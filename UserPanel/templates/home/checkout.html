@@ -1,5 +1,5 @@
 {% extends "base2.html" %}
-{% load payment_tags %}
+{% load payment_tags storefront_tags %}
 {% block body_class %}theme-checkout{% endblock %}
 
 {% block content %}
@@ -184,9 +184,12 @@
                                 id="shippingPhone"
                                 value="{{ defaultaddresses.first.phone }}"
                                 name="shipping_phone"
-                                inputmode="numeric"
-                                pattern="[0-9]{10,}"
-                                title="Digits only, at least 10 numbers"
+                                inputmode="tel"
+                                autocomplete="tel"
+                                maxlength="16"
+                                placeholder="0300-1234567"
+                                pattern="[0-9+\-\s\(\)]{10,16}"
+                                title="Pakistani mobile number, e.g. 0300-1234567"
                                 required>
 
                         </div>
@@ -795,6 +798,7 @@
                     </div>
 
 
+                    {% if not request.user.is_authenticated %}{% url 'place_order' as ts_ep %}<div class="mt-3">{% turnstile "guest_checkout" ts_ep %}</div>{% endif %}
                     <!-- Place Order -->
                     <button
                         type="submit"
@@ -804,6 +808,8 @@
                         Place Order
 
                     </button>
+
+                    <p class="small text-muted-custom mt-2 mb-0">By placing your order you agree to our <a href="{% url 'storefront_page_terms' %}" target="_blank" rel="noopener">Terms &amp; Conditions</a>, <a href="{% url 'storefront_page_returns' %}" target="_blank" rel="noopener">Return Policy</a> and <a href="{% url 'storefront_privacy' %}" target="_blank" rel="noopener">Privacy Policy</a>.</p>
 
 
                     <div class="d-flex align-items-center gap-2 mt-3 text-muted-custom small">
@@ -895,6 +901,41 @@ function showAlert(message, type) {
 // ==============================================
 // FIRST DRF ERROR
 // ==============================================
+
+// Show the server's message under each address field (Phase 6: inline errors)
+const ADDRESS_FIELD_IDS = {
+    full_name: "shippingFullName", phone: "shippingPhone", street_address: "shippingStreetAddress",
+    city: "shippingCity", state: "shippingState", postal_code: "shippingPostalCode"
+};
+function markAddressErrors(errors) {
+    Object.entries(ADDRESS_FIELD_IDS).forEach(([field, id]) => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        let fb = input.parentElement.querySelector(".invalid-feedback[data-for='" + id + "']");
+        const msg = errors && errors[field] ? [].concat(errors[field])[0] : "";
+        input.classList.toggle("is-invalid", !!msg);
+        input.setAttribute("aria-invalid", msg ? "true" : "false");
+        if (msg) {
+            if (!fb) {
+                fb = document.createElement("div");
+                fb.className = "invalid-feedback";
+                fb.dataset.for = id;
+                fb.id = id + "Error";
+                input.insertAdjacentElement("afterend", fb);
+                input.setAttribute("aria-describedby", fb.id);
+            }
+            fb.textContent = msg;
+        } else if (fb) {
+            fb.remove();
+        }
+    });
+    const first = document.querySelector("#" + Object.values(ADDRESS_FIELD_IDS).join(".is-invalid, #") + ".is-invalid");
+    if (first) first.focus();
+}
+Object.values(ADDRESS_FIELD_IDS).forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", () => el.classList.remove("is-invalid"));
+});
 
 function firstErrorMessage(errors) {
 
@@ -1247,6 +1288,7 @@ if (checkoutForm) {
 
                     if (!addressRes.ok) {
 
+                        markAddressErrors(addressData);
                         showAlert(
                             firstErrorMessage(
                                 addressData

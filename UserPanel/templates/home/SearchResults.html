@@ -1,23 +1,23 @@
 {% extends "base2.html" %}
 {% block body_class %}theme-shop{% endblock %}
-{% load static %}
+{% load static storefront_tags %}
 {% block content %}
 
   <!-- ============ PAGE HEADER ============ -->
   <section class="py-4 border-bottom" style="border-color:var(--border) !important;">
     <div class="container-xl">
-      <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small">
-        <li class="breadcrumb-item"><a href="{% url 'home:home' %}">Home</a></li>
-        {% if page_category %}<li class="breadcrumb-item"><a href="{% url 'home:search-products' %}">Shop</a></li>
-        <li class="breadcrumb-item active">{{ page_category.name }}</li>
-        {% elif page_brand %}<li class="breadcrumb-item"><a href="{% url 'home:search-products' %}">Shop</a></li>
-        <li class="breadcrumb-item active">{{ page_brand.name }}</li>
-        {% else %}<li class="breadcrumb-item active">Search</li>{% endif %}
-      </ol></nav>
+      {% breadcrumbs %}
       <h1 class="font-display mb-0">
         {% if query %}Results for &ldquo;{{ query }}&rdquo;{% elif page_category %}{{ page_category.name }}{% elif page_brand %}{{ page_brand.name }}{% elif deals_only %}Best Deals{% elif new_only %}New Arrivals{% else %}Shop All{% endif %}
       </h1>
       <div class="small text-muted-custom mt-1">{{ result_count }} product{{ result_count|pluralize }} found</div>
+      {% if not query and products.number == 1 %}{% if page_category.description %}
+      <div class="mt-3 text-muted-custom" style="max-width:820px">{{ page_category.description|linebreaks }}</div>{% elif page_brand.description %}
+      <div class="mt-3 text-muted-custom" style="max-width:820px">{{ page_brand.description|linebreaks }}</div>{% endif %}{% endif %}
+      {% if subcategories %}
+      <nav class="mt-3 d-flex flex-wrap gap-2" aria-label="Sub-categories of {{ page_category.name }}">
+        {% for sub in subcategories %}<a class="btn btn-outline-ink btn-sm rounded-pill" href="{{ sub.get_absolute_url }}">{{ sub.name }}</a>{% endfor %}
+      </nav>{% endif %}
     </div>
   </section>
 
@@ -155,7 +155,7 @@
           {% if not products %}
             <div class="text-center py-5">
               <i class="bi bi-search" style="font-size:3rem;color:var(--text-muted);"></i>
-              <h5 class="font-display mt-3">No products matched your search</h5>
+              <h2 class="h5 font-display mt-3">No products matched your search</h2>
               <p class="text-muted-custom">Try clearing a filter or using a different keyword.</p>
               <a href="{% url 'home:search-products' %}" class="btn btn-brass mt-2"><i class="bi bi-x-circle me-1"></i>Clear Filters</a>
             </div>

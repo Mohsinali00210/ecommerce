@@ -41,6 +41,7 @@ class MetaTests(PaymentBase):
 
     def client_(self, user=None):
         c = Client(REMOTE_ADDR="8.8.8.8", HTTP_USER_AGENT=CHROME, HTTP_SEC_FETCH_DEST="document")
+        c.cookies["sz_consent"] = "all"      # cookies accepted: server events only run after that
         c.cookies["_fbp"] = "fb.1.1700000000000.123"
         if user:
             c.force_login(user)

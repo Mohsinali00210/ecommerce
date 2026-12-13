@@ -17,6 +17,7 @@
   <li class="nav-item"><a class="nav-link{% if tab == 'products' %} active{% endif %}" href="{% url 'analytics_products' %}?{{ r.query }}">Products</a></li>
   <li class="nav-item"><a class="nav-link{% if tab == 'pages' %} active{% endif %}" href="{% url 'analytics_pages' %}?{{ r.query }}">Pages</a></li>
   <li class="nav-item"><a class="nav-link{% if tab == 'geo' %} active{% endif %}" href="{% url 'analytics_geo' %}?{{ r.query }}">Locations</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'social' %} active{% endif %}" href="{% url 'analytics_social' %}?{{ r.query }}">Social &amp; shares</a></li>
   {% if full_ip %}
   <li class="nav-item"><a class="nav-link{% if tab == 'ips' %} active{% endif %}" href="{% url 'analytics_ips' %}?{{ r.query }}">IP history</a></li>
   <li class="nav-item"><a class="nav-link{% if tab == 'activity' %} active{% endif %}" href="{% url 'analytics_activity' %}?{{ r.query }}">Activity &amp; security</a></li>

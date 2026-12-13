@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}SEO editor · {{ kind_label }}{% endblock %}
+{% block content %}
+<div class="sz-page-head">
+  <div><h2>SEO editor</h2>
+    <p>Titles, descriptions and keywords for many items at once. Empty fields use the automatic text shown in grey, so a value you type is never overwritten later.</p></div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'storefront_seo_export' kind %}?{{ query }}"><i class="bi bi-download me-1"></i>Export CSV</a>
+    {% if "manage_marketing" in admin_perms %}<button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#importBox"><i class="bi bi-upload me-1"></i>Import CSV</button>
+    <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#tplBox"><i class="bi bi-magic me-1"></i>Automatic text</button>{% endif %}
+  </div>
+</div>
+{% include "storefront/admin/_seo_nav.html" with tab="bulk" %}
+
+{% if "manage_marketing" in admin_perms %}
+<div class="collapse" id="importBox"><div class="card card-body mb-3 small">
+  <form method="post" action="{% url 'storefront_seo_import' kind %}" enctype="multipart/form-data" class="row g-2 align-items-end">
+    {% csrf_token %}
+    <div class="col-md-5"><label class="form-label mb-1" for="csvFile">CSV file ({{ kind_label|lower }})</label>
+      <input type="file" class="form-control form-control-sm" id="csvFile" name="file" accept=".csv,text/csv" required></div>
+    <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="dry_run" value="1" id="dryRun" checked>
+      <label class="form-check-label" for="dryRun">Check only, don't save</label></div></div>
+    <div class="col-md-2"><button class="btn btn-primary btn-sm w-100">Upload</button></div>
+  </form>
+  <div class="text-muted mt-2">Start from <b>Export CSV</b>. Rows are matched by <code>id</code>. A <b>blank cell leaves the field as it is</b>; type <code>[clear]</code> to empty it.
+    <code>noindex</code>: yes / no. Names, addresses and content are never changed by an import.</div>
+</div></div>
+
+<div class="collapse" id="tplBox"><div class="card card-body mb-3 small">
+  <form method="post" action="{% url 'storefront_seo_templates' %}" class="row g-2">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <div class="col-12 text-muted">Used only where the SEO title / description is empty. Placeholders:
+      {% for p in placeholders %}<code>{{ "{" }}{{ p }}{{ "}" }}</code> {% endfor %}</div>
+    {% for k, label in kinds.items %}
+    <div class="col-md-6"><label class="form-label mb-1">{{ label }}: title</label>
+      <input class="form-control form-control-sm font-monospace" name="{{ k }}_title_template" value="{% if k == 'product' %}{{ settings.product_title_template }}{% elif k == 'category' %}{{ settings.category_title_template }}{% elif k == 'brand' %}{{ settings.brand_title_template }}{% else %}{{ settings.post_title_template }}{% endif %}" maxlength="150"></div>
+    <div class="col-md-6"><label class="form-label mb-1">{{ label }}: description</label>
+      <input class="form-control form-control-sm font-monospace" name="{{ k }}_description_template" value="{% if k == 'product' %}{{ settings.product_description_template }}{% elif k == 'category' %}{{ settings.category_description_template }}{% elif k == 'brand' %}{{ settings.brand_description_template }}{% else %}{{ settings.post_description_template }}{% endif %}" maxlength="300"></div>
+    {% endfor %}
+    <div class="col-12"><button class="btn btn-primary btn-sm">Save templates</button></div>
+  </form>
+</div></div>
+{% endif %}
+
+<ul class="nav nav-pills small mb-2">
+  {% for k, label in kinds.items %}<li class="nav-item"><a class="nav-link py-1 {% if k == kind %}active{% endif %}" href="{% url 'storefront_seo_bulk' k %}">{{ label }} <span class="badge bg-light text-dark">{% if k == 'product' %}{{ totals.product }}{% elif k == 'category' %}{{ totals.category }}{% elif k == 'brand' %}{{ totals.brand }}{% else %}{{ totals.post }}{% endif %}</span></a></li>{% endfor %}
+</ul>
+<form class="d-flex flex-wrap gap-2 mb-2" method="get">
+  <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width:260px" placeholder="Search name, address, keyword" aria-label="Search">
+  <select name="filter" class="form-select form-select-sm" style="max-width:220px" aria-label="Filter" onchange="this.form.submit()">
+    {% for v, l in filters.items %}<option value="{{ v }}" {% if v == current_filter %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-outline-secondary btn-sm">Filter</button>
+</form>
+
+<form method="post" id="bulkForm">
+{% csrf_token %}<input type="hidden" name="query" value="{{ query }}">
+<div class="card">
+  <div class="table-responsive"><table class="table table-sm align-top mb-0 small">
+    <thead class="table-light"><tr><th class="ps-3" style="min-width:180px">{{ kind_one }}</th><th style="min-width:240px">SEO title</th><th style="min-width:300px">Meta description</th><th style="min-width:150px">Focus keyword</th><th class="text-center">Hide</th><th class="pe-3"></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="ps-3"><input type="hidden" name="ids" value="{{ r.id }}">
+          <div class="fw-semibold">{{ r.name|truncatechars:60 }}</div>
+          <div class="text-muted font-monospace text-truncate" style="max-width:220px">{{ r.url }}</div>
+          {% if not r.public %}<span class="badge bg-secondary">not in shop</span>{% endif %}
+          {% for level, text in r.checks %}{% if level == "warn" %}<div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ text }}</div>{% endif %}{% endfor %}
+        </td>
+        <td><input class="form-control form-control-sm" name="{{ r.id }}:meta_title" value="{{ r.meta_title }}" placeholder="{{ r.auto_title }}" maxlength="255" data-max="{{ title_max }}" aria-label="SEO title for {{ r.name }}"><div class="form-text" data-len></div></td>
+        <td><textarea class="form-control form-control-sm" rows="2" name="{{ r.id }}:meta_description" placeholder="{{ r.auto_description }}" data-max="{{ description_max }}" aria-label="Meta description for {{ r.name }}">{{ r.meta_description }}</textarea><div class="form-text" data-len></div></td>
+        <td><input class="form-control form-control-sm" name="{{ r.id }}:focus" value="{{ r.focus_raw }}" maxlength="120" aria-label="Focus keyword for {{ r.name }}"></td>
+        <td class="text-center"><input type="hidden" name="{{ r.id }}:noindex_shown" value="1"><input class="form-check-input" type="checkbox" name="{{ r.id }}:noindex" {% if r.noindex %}checked{% endif %} title="Hide from search engines" aria-label="Hide {{ r.name }} from search engines"></td>
+        <td class="pe-3 text-nowrap"><a class="btn btn-outline-primary btn-sm" href="{% url 'storefront_seo_item' kind r.id %}" title="All SEO fields, images, preview"><i class="bi bi-sliders"></i></a>
+          {% if r.url and r.public %}<a class="btn btn-outline-secondary btn-sm" href="{{ r.url }}" target="_blank" rel="noopener" title="Open in shop"><i class="bi bi-box-arrow-up-right"></i></a>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Nothing here.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+    {% if "manage_marketing" in admin_perms and rows %}<button class="btn btn-primary btn-sm"><i class="bi bi-check2 me-1"></i>Save changes on this page</button>{% else %}<span></span>{% endif %}
+    <div class="small">
+      {% if page.has_previous %}<a href="?{% if q %}q={{ q|urlencode }}&{% endif %}filter={{ current_filter }}&page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+      <span class="text-muted mx-2">Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} items</span>
+      {% if page.has_next %}<a href="?{% if q %}q={{ q|urlencode }}&{% endif %}filter={{ current_filter }}&page={{ page.next_page_number }}">Next ›</a>{% endif %}
+    </div>
+  </div>
+</div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll("#bulkForm [data-max]").forEach(function (el) {
+  var out = el.parentElement.querySelector("[data-len]"), max = +el.dataset.max;
+  function upd() { var v = el.value.trim(), n = (v || el.placeholder).length;
+    out.textContent = n + "/" + max + (v ? "" : " automatic"); out.classList.toggle("text-danger", n > max); }
+  el.addEventListener("input", upd); upd();
+});
+var dirty = false;
+document.getElementById("bulkForm").addEventListener("input", function () { dirty = true; });
+document.getElementById("bulkForm").addEventListener("submit", function () { dirty = false; });
+window.addEventListener("beforeunload", function (e) { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+</script>
+{% endblock %}

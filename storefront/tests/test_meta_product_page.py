@@ -54,6 +54,11 @@ class MetaProductPageTests(PaymentBase):
         self.mpost = p.start()
         self.addCleanup(p.stop)
 
+    def browser(self):
+        c = Client(HTTP_USER_AGENT=CHROME)
+        c.cookies["sz_consent"] = "all"      # cookies accepted: server events only run after that
+        return c
+
     def check(self, client, url):
         with self.captureOnCommitCallbacks(execute=True):
             r = client.get(url)
@@ -72,11 +77,11 @@ class MetaProductPageTests(PaymentBase):
         return vc
 
     def test_product_page_signed_out(self):
-        vc = self.check(Client(HTTP_USER_AGENT=CHROME), "/product/lawn-suit/")
+        vc = self.check(self.browser(), "/product/lawn-suit/")
         self.assertEqual(vc["custom_data"]["value"], 2250.0)        # promotion price
 
     def test_variant_url_signed_in(self):
-        c = Client(HTTP_USER_AGENT=CHROME)
+        c = self.browser()
         c.force_login(self.cust)
         self.check(c, "/product/lawn-suit/LS-M/")
 

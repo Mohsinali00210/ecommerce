@@ -1,16 +1,12 @@
 {% extends "base2.html" %}
 {% block body_class %}theme-blog{% endblock %}
-{% load static %}
+{% load static storefront_tags %}
 {% block content %}
 
   <!-- ============ PAGE HEADER ============ -->
   <section class="py-4 border-bottom" style="border-color:var(--border) !important;">
     <div class="container-xl">
-      <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small">
-        <li class="breadcrumb-item"><a href="{% url 'home:home' %}">Home</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'home:blog' %}">Blog</a></li>
-        <li class="breadcrumb-item active">{{ post.title|truncatechars:40 }}</li>
-      </ol></nav>
+      {% breadcrumbs %}
     </div>
   </section>
 
@@ -27,15 +23,15 @@
 
           <div class="d-flex align-items-center gap-3 small text-muted-custom mb-4 pb-4 border-bottom" style="border-color:var(--border) !important;">
             <span><i class="bi bi-person-circle me-1"></i>{{ post.author.full_name|default:"Shan Zee Team" }}</span>
-            <span><i class="bi bi-calendar3 me-1"></i>{{ post.published_at|date:"M d, Y" }}</span>
+            <span><i class="bi bi-calendar3 me-1"></i><time datetime="{{ post.published_at|date:'c' }}">{{ post.published_at|default:post.created_at|date:"M d, Y" }}</time></span>
             <span><i class="bi bi-clock me-1"></i>{{ post.read_time_minutes }} min read</span>
             <span><i class="bi bi-eye me-1"></i>{{ post.views }} views</span>
           </div>
 
-          <img src="{{ post.featured_image.url }}" alt="{{ post.title }}" class="w-100 rounded-4 mb-4" style="max-height:420px;object-fit:cover;">
+          {% if post.featured_image %}<img src="{% img_src post.featured_image 1600 %}" {% img_attrs post.featured_image sizes="(min-width: 992px) 66vw, 100vw" priority=True %} alt="{{ post.image_alt|default:post.title }}" class="w-100 h-auto rounded-4 mb-4" style="max-height:420px;object-fit:cover;">{% endif %}
 
           <div class="blog-content">
-            {{ post.content|linebreaks }}
+            {{ post.content|rich_text }}
           </div>
 
           {% if post.tags.all %}
@@ -44,6 +40,16 @@
                 <a href="{% url 'home:blog' %}?tag={{ tag.slug }}" class="border rounded-pill px-2 py-1 small text-decoration-none">#{{ tag.name }}</a>
               {% endfor %}
             </div>
+          {% endif %}
+
+          {% if story_products %}
+          <!-- ============ Shop the story (links into the shop) ============ -->
+          <div class="mt-5">
+            <div class="section-head"><div><div class="eyebrow">From the shop</div><h2 class="h4">Shop the story</h2></div></div>
+            <div class="row g-3">
+              {% for product in story_products %}{% include "home/partials/product_card.html" with product=product %}{% endfor %}
+            </div>
+          </div>
           {% endif %}
 
           <!-- ============ Related posts ============ -->
@@ -55,7 +61,7 @@
                   <div class="col-md-4">
                     <a href="{% url 'blog-detail' rp.slug %}" class="text-decoration-none">
                       <div class="border rounded-3 overflow-hidden h-100" style="border-color:var(--border) !important;">
-                        <img src="{{ rp.featured_image.url }}" alt="{{ rp.title }}" class="w-100" style="height:120px;object-fit:cover;">
+                        {% if rp.featured_image %}<img src="{% img_src rp.featured_image 400 %}" loading="lazy" alt="{{ rp.image_alt|default:rp.title }}" class="w-100" style="height:120px;object-fit:cover;">{% endif %}
                         <div class="p-2">
                           <div class="small fw-semibold">{{ rp.title|truncatechars:40 }}</div>
                           <div class="small text-muted-custom">{{ rp.published_at|date:"M d, Y" }}</div>
@@ -71,13 +77,21 @@
 
         <!-- ============ SIDEBAR ============ -->
         <div class="col-lg-4">
+          {% if story_categories %}
+            <nav class="p-3 border rounded mb-3" style="border-color:var(--border) !important;" aria-label="Shop by category">
+              <div class="fw-semibold mb-2">Shop by category</div>
+              <div class="d-flex flex-wrap gap-2">
+                {% for c in story_categories %}<a href="{{ c.get_absolute_url }}" class="border rounded-pill px-2 py-1 small text-decoration-none">{{ c.name }}</a>{% endfor %}
+              </div>
+            </nav>
+          {% endif %}
           {% if recent_posts %}
             <div class="p-3 border rounded" style="border-color:var(--border) !important;">
               <div class="fw-semibold mb-2">Recent Articles</div>
               <div class="d-flex flex-column gap-3">
                 {% for rp in recent_posts %}
                   <a href="{% url 'blog-detail' rp.slug %}" class="d-flex gap-2 text-decoration-none">
-                    <img src="{{ rp.featured_image.url }}" width="56" height="56" class="rounded-2 flex-shrink-0" style="object-fit:cover;" alt="{{ rp.title }}">
+                    {% if rp.featured_image %}<img src="{% img_src rp.featured_image 400 %}" width="56" height="56" loading="lazy" class="rounded-2 flex-shrink-0" style="object-fit:cover;" alt="{{ rp.image_alt|default:rp.title }}">{% endif %}
                     <div>
                       <div class="small fw-semibold">{{ rp.title|truncatechars:45 }}</div>
                       <div class="small text-muted-custom">{{ rp.published_at|date:"M d, Y" }}</div>
@@ -95,7 +109,7 @@
 
   <div class="floating-stack">
     <button class="fab fab-top" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
-    <a href="https://wa.me/10000000000" target="_blank" class="fab fab-whatsapp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+    {% include "storefront/whatsapp_fab.html" %}
   </div>
 
   <script src="{% static 'assets/js/app.js' %}"></script>

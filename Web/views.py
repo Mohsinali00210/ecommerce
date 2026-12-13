@@ -147,6 +147,32 @@ def ProductDetails(request, id):
 
 
 
+def _user_or_ip(group, request):
+    """Rate-limit key: the account when signed in, otherwise the IP (mobile networks share IPs, so the
+    limits for guests are generous)."""
+    if request.user.is_authenticated:
+        return f"u{request.user.pk}"
+    from django.conf import settings
+    from django.utils.module_loading import import_string
+    getter = settings.RATELIMIT_IP_META_KEY
+    try:
+        return "ip" + (import_string(getter)(request) if "." in getter else request.META.get(getter, ""))
+    except Exception:
+        return "ip" + request.META.get("REMOTE_ADDR", "")
+
+
+def too_many(request, group, rate):
+    """429 Response when this account / IP went over `rate` (e.g. "30/h"), else None."""
+    from django_ratelimit.core import is_ratelimited
+    django_request = getattr(request, "_request", request)
+    if is_ratelimited(django_request, group=group, key=_user_or_ip, rate=rate, method="POST", increment=True):
+        from accounts.error_logging import security_event
+        security_event("rate_limited", django_request, severity="WARNING", group=group)
+        return Response({"success": False, "message": "Too many attempts. Please wait a few minutes and try again."},
+                        status=429)
+    return None
+
+
 def guest_guard(request):
     """Signed-out visitors may use the cart / checkout when guest checkout is on.
     Returns an error Response, or None when the request may go on."""
@@ -688,7 +714,7 @@ class AddressAPIView(APIView):
         """
         Create new address
         """
-        denied = guest_guard(request)
+        denied = guest_guard(request) or too_many(request, "address", "60/h")
         if denied is not None:
             return denied
         from Web import guest
@@ -730,9 +756,7 @@ class AddressAPIView(APIView):
 
         if serializer.is_valid():
             if serializer.validated_data.get("is_default"):
-                Address.objects.filter(
-                    user=request.user
-                ).exclude(id=address.id).update(is_default=False)
+                Address.objects.filter(guest.address_q(request)).exclude(id=address.id).update(is_default=False)
 
             serializer.save()
 
@@ -814,9 +838,14 @@ class PlaceOrderAPIView(APIView):
     permission_classes = [AllowAny]   # guests: guest_guard()
  
     def post(self, request):
-        denied = guest_guard(request)
+        denied = guest_guard(request) or too_many(request, "place_order", "30/h")
         if denied is not None:
             return denied
+        if not request.user.is_authenticated:
+            from adminpanel import spam
+            spam_error = spam.check(request, "guest_checkout")
+            if spam_error:
+                return Response({"success": False, "message": spam_error}, status=status.HTTP_400_BAD_REQUEST)
         serializer = PlaceOrderSerializer(
             data=request.data,
             context={"request": request},
@@ -906,7 +935,17 @@ from rest_framework.generics import RetrieveAPIView
 from .serializers import OrderDetailSerializer
 
 
+from rest_framework.authentication import SessionAuthentication as _SessionAuth  # noqa: E402
+from rest_framework_simplejwt.authentication import JWTAuthentication as _JWTAuth  # noqa: E402
+
+# Customer pages use the normal sign-in session (no API token kept in the browser);
+# JWT stays accepted for app / API clients.
+CUSTOMER_API_AUTH = [_SessionAuth, _JWTAuth]
+
+
 class OrderDetailAPIView(RetrieveAPIView):
+    authentication_classes = CUSTOMER_API_AUTH
+
     def get_queryset(self):
         # Customers may only open their own orders (was: any order by id).
         return super().get_queryset().filter(user=self.request.user)
@@ -925,6 +964,8 @@ class OrderDetailAPIView(RetrieveAPIView):
     permission_classes = [IsAuthenticated]
 @ratelimit(key="ip", rate="5/h", method="POST", block=True)
 def Contact(request):
+    # The old /web contact form: one contact form for the whole shop (validation, spam check, inline errors)
+    return redirect("home:Contact", permanent=request.method == "GET")
 
     data = {}
     success = False
@@ -980,6 +1021,7 @@ def Contact(request):
 from .serializers import OrderRequestSerializer,ProductReviewSerializer
 
 class OrderRequestAPIView(APIView):
+    authentication_classes = CUSTOMER_API_AUTH
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -1009,8 +1051,16 @@ class OrderRequestAPIView(APIView):
 
 from rest_framework.generics import CreateAPIView
 class ProductReviewCreateAPIView(CreateAPIView):
+    """Old /web storefront. Same rules as the shop's review form (spam check + text limits)."""
     serializer_class = ProductReviewSerializer
     permission_classes = [IsAuthenticated]
+
+    def create(self, request, *args, **kwargs):
+        from adminpanel import spam
+        spam_error = spam.check(request, "review")
+        if spam_error:
+            return Response({"detail": spam_error}, status=status.HTTP_400_BAD_REQUEST)
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -1329,6 +1379,21 @@ def get_messages(request, product_id):
         ]
     })
 def get_cat(request):
+    """Header category menu (loaded by every page): cached until a product / category changes."""
+    from django.core.cache import cache
+
+    from storefront import sitemaps
+    key = f"header_categories:{sitemaps.version()}"
+    data = cache.get(key)
+    if data is None:
+        data = _header_categories()
+        cache.set(key, data, 3600)
+    resp = JsonResponse({"categories": data})
+    resp["Cache-Control"] = "public, max-age=300"
+    return resp
+
+
+def _header_categories():
     categories = Category.objects.filter(is_active=True, is_deleted=False).annotate(
         product_count=Count(
             'products',
@@ -1346,8 +1411,7 @@ def get_cat(request):
             "url": c.get_absolute_url(),          # /category/<slug>/ (no ids in links)
             "product_count": c.product_count
         })
-
-    return JsonResponse({"categories": data})
+    return data
 
 from .models import WishToBuy
 @login_required
@@ -1398,6 +1462,10 @@ from Web.models import NewsletterSubscriber
 @require_POST
 @ratelimit(key="ip", rate="10/h", block=True)
 def newsletter_subscribe(request):
+    from adminpanel import spam
+    spam_error = spam.check(request, "newsletter")
+    if spam_error:
+        return JsonResponse({"success": False, "message": spam_error}, status=400)
     email = request.POST.get("email", "").strip().lower()
 
     if not email:

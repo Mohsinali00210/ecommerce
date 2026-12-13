@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Keyword map{% endblock %}
+{% block content %}
+<div class="sz-page-head"><div><h2>Keyword map</h2>
+  <p>Which page targets which search phrase. When two pages chase the same phrase they compete with each other in Google (“keyword cannibalization”): give each page its own focus keyword, or merge them.</p></div>
+  <a class="btn btn-outline-secondary btn-sm" href="?format=csv"><i class="bi bi-download me-1"></i>CSV</a></div>
+{% include "storefront/admin/_seo_nav.html" with tab="keywords" %}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Pages checked</div><div class="fs-4 fw-semibold">{{ items }}</div><div class="small text-muted">visible + indexable</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Competing keywords</div><div class="fs-4 fw-semibold {% if conflicts %}text-danger{% endif %}">{{ conflicts|length }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Duplicate titles</div><div class="fs-4 fw-semibold {% if dup_titles %}text-warning-emphasis{% endif %}">{{ dup_titles|length }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">No focus keyword</div><div class="fs-4 fw-semibold">{{ missing|length }}</div></div></div></div>
+</div>
+
+{% if conflicts %}
+<div class="card mb-3 border-danger-subtle"><div class="card-header text-danger"><i class="bi bi-exclamation-octagon me-1"></i>Same focus keyword on several pages</div>
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-top">
+    <thead class="table-light"><tr><th class="ps-3">Keyword</th><th>Pages</th></tr></thead>
+    <tbody>{% for k in conflicts %}<tr><td class="ps-3 fw-semibold">{{ k.keyword }}</td><td>{% for it in k.items %}<div>{% include "storefront/admin/_seo_item_link.html" %}</div>{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card-footer small text-muted">Tip: a category usually owns the broad phrase (“lawn suits”), products own the specific one (“navy embroidered lawn suit”).</div>
+</div>
+{% endif %}
+
+{% if dup_titles %}
+<div class="card mb-3"><div class="card-header"><i class="bi bi-files me-1"></i>Pages with the same title</div>
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-top">
+    <thead class="table-light"><tr><th class="ps-3">Title</th><th>Pages</th></tr></thead>
+    <tbody>{% for t, its in dup_titles|slice:":100" %}<tr><td class="ps-3">{{ t|truncatechars:80 }}</td><td>{% for it in its %}<div>{% include "storefront/admin/_seo_item_link.html" %}</div>{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+{% endif %}
+
+{% if dup_descriptions %}
+<div class="card mb-3"><div class="card-header"><i class="bi bi-files me-1"></i>Pages with the same hand-written description</div>
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-top">
+    <tbody>{% for d, its in dup_descriptions|slice:":100" %}<tr><td class="ps-3">{{ d|truncatechars:100 }}</td><td>{% for it in its %}<div>{% include "storefront/admin/_seo_item_link.html" %}</div>{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+{% endif %}
+
+<div class="card mb-3"><div class="card-header">All focus keywords</div>
+  <div class="table-responsive" style="max-height:520px"><table class="table table-sm small mb-0 align-top">
+    <thead class="table-light"><tr><th class="ps-3">Keyword</th><th>Page</th><th>Also a related keyword on</th></tr></thead>
+    <tbody>{% for k in keywords %}<tr class="{% if k.conflict %}table-danger{% endif %}"><td class="ps-3 fw-semibold">{{ k.keyword }}</td>
+      <td>{% for it in k.items %}<div>{% include "storefront/admin/_seo_item_link.html" %}</div>{% endfor %}</td>
+      <td>{% for it in k.also_related|slice:":5" %}<div>{% include "storefront/admin/_seo_item_link.html" %}</div>{% endfor %}</td></tr>
+    {% empty %}<tr><td colspan="3" class="text-center text-muted py-4">No focus keywords yet. Add them in the <a href="{% url 'storefront_seo_bulk' 'category' %}">SEO editor</a>, starting with categories.</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+
+{% if missing %}
+<div class="card"><div class="card-header">No focus keyword yet <span class="text-muted small">({{ missing|length }})</span></div>
+  <div class="card-body small">{% for it in missing|slice:":150" %}<span class="me-3 d-inline-block">{% include "storefront/admin/_seo_item_link.html" %}</span>{% endfor %}{% if missing|length > 150 %}…{% endif %}</div></div>
+{% endif %}
+{% endblock %}

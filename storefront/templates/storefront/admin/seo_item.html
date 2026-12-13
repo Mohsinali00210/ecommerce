@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}SEO · {{ name }}{% endblock %}
+{% block content %}
+<div class="sz-page-head">
+  <div>
+    <h2>SEO · {{ name|truncatechars:60 }}</h2>
+    <p>{{ kind_one }} #{{ obj.pk }}{% if public_url %} · <a href="{{ public_url }}" target="_blank" rel="noopener" class="font-monospace">{{ public_url }}</a>{% endif %}
+      {% if not is_public %}<span class="badge bg-secondary ms-1">not visible in the shop</span>{% endif %}</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'storefront_seo_bulk' kind %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>All {{ kind_label|lower }}</a>
+    {% if edit_url %}<a href="{{ edit_url }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil me-1"></i>Edit {{ kind_one|lower }}</a>{% endif %}
+  </div>
+</div>
+{% include "storefront/admin/_seo_nav.html" with tab="bulk" %}
+
+<form method="post" enctype="multipart/form-data" novalidate id="seoItemForm">
+{% csrf_token %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-google me-1 text-primary"></i> Search result</div>
+      <div class="card-body row g-2">
+        <div class="col-12">
+          <label class="form-label small mb-1" for="{{ form.meta_title.id_for_label }}">{{ form.meta_title.label }}</label>
+          {{ form.meta_title }}
+          {% for e in form.meta_title.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          <div class="form-text small">Empty: <span class="text-body">{{ auto_title }}</span></div>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1" for="{{ form.meta_description.id_for_label }}">{{ form.meta_description.label }}</label>
+          {{ form.meta_description }}
+          {% for e in form.meta_description.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          <div class="form-text small">Empty: <span class="text-body">{{ auto_description }}</span></div>
+        </div>
+        {% if kind == "product" %}{% include "storefront/admin/_f.html" with f=form.focus_keywords col="col-sm-5" %}{% else %}{% include "storefront/admin/_f.html" with f=form.focus_keyword col="col-sm-5" %}{% endif %}
+        {% include "storefront/admin/_f.html" with f=form.related_keywords col="col-sm-7" %}
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-share me-1 text-primary"></i> Social sharing (Facebook, WhatsApp, X...)</div>
+      <div class="card-body row g-2">
+        {% include "storefront/admin/_f.html" with f=form.og_title %}
+        {% include "storefront/admin/_f.html" with f=form.og_description %}
+        <div class="col-12">
+          <label class="form-label small mb-1" for="{{ form.og_image.id_for_label }}">{{ form.og_image.label }}</label>
+          {% if obj.og_image %}<div class="mb-1"><img src="{{ obj.og_image.url }}" alt="" style="max-height:80px" class="rounded border"></div>{% endif %}
+          {{ form.og_image }}
+          {% for e in form.og_image.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          <div class="form-text small">{{ form.og_image.help_text }}</div>
+        </div>
+      </div>
+    </div>
+
+    {% if images or form.image_alt %}
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-image me-1 text-primary"></i> Image alt text</div>
+      <div class="card-body">
+        <p class="small text-muted">Say what is in the picture, e.g. “Navy embroidered lawn 3-piece suit, front view”. Helps Google Images and screen readers. Empty: the {{ kind_one|lower }} name is used.</p>
+        {% if form.image_alt %}{% include "storefront/admin/_f.html" with f=form.image_alt %}{% endif %}
+        {% for im in images %}
+        <div class="d-flex gap-2 align-items-center mb-2">
+          <img src="{{ im.image.url }}" alt="" width="48" height="48" class="rounded border" style="object-fit:cover" loading="lazy">
+          <label class="visually-hidden" for="alt-{{ im.pk }}">Alt text for image {{ forloop.counter }}</label>
+          <input class="form-control form-control-sm" id="alt-{{ im.pk }}" name="alt-{{ im.pk }}" maxlength="255" value="{{ im.alt_text }}" placeholder="{{ name }}">
+          {% if im.is_primary %}<span class="badge bg-light text-dark border">main</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if form.description %}
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-text-paragraph me-1 text-primary"></i> Intro text on the page</div>
+      <div class="card-body">{% include "storefront/admin/_f.html" with f=form.description %}
+        <div class="form-text small">A few helpful sentences about this {{ kind_one|lower }} (what it is, who it's for). Shown above the products; leave empty to show nothing.</div></div>
+    </div>
+    {% endif %}
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-gear me-1 text-primary"></i> Advanced</div>
+      <div class="card-body row g-2">
+        <div class="col-12">
+          <label class="form-label small mb-1" for="{{ form.slug.id_for_label }}">Address (slug)</label>
+          <div class="input-group input-group-sm"><span class="input-group-text font-monospace">{{ public_url|default:"/" }}</span>{{ form.slug }}</div>
+          {% for e in form.slug.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          <div class="form-text small text-warning-emphasis" id="slugWarn" hidden><i class="bi bi-exclamation-triangle"></i> The address will change. The old one keeps working (301 redirect), but only change it if you really need to.</div>
+          <div class="form-text small">{{ form.slug.help_text }}</div>
+        </div>
+        {% include "storefront/admin/_f.html" with f=form.canonical_url %}
+        {% include "storefront/admin/_f.html" with f=form.noindex %}
+      </div>
+    </div>
+    {% if "manage_marketing" in admin_perms %}<button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Save SEO</button>{% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card mb-3 position-sticky" style="top:1rem">
+      <div class="card-header">Google preview</div>
+      <div class="card-body">
+        <div style="font-family:arial,sans-serif;max-width:600px">
+          <div class="small text-muted text-truncate" id="pvUrl">{{ site }}{{ public_url }}</div>
+          <div id="pvTitle" style="color:#1a0dab;font-size:20px;line-height:1.3"></div>
+          <div id="pvDesc" style="color:#4d5156;font-size:14px;line-height:1.58"></div>
+        </div>
+        <hr>
+        <div class="small"><span id="pvTitleLen"></span> · <span id="pvDescLen"></span></div>
+        <ul class="list-unstyled small mt-2 mb-0">
+          {% for level, text in checks %}<li class="{% if level == 'warn' %}text-warning-emphasis{% else %}text-muted{% endif %}"><i class="bi {% if level == 'warn' %}bi-exclamation-triangle{% else %}bi-info-circle{% endif %} me-1"></i>{{ text }}</li>
+          {% empty %}<li class="text-success"><i class="bi bi-check-circle me-1"></i>Looks good.</li>{% endfor %}
+        </ul>
+        <div class="form-text small mt-2">Checks are for the saved version.</div>
+      </div>
+    </div>
+  </div>
+</div>
+</form>
+{{ auto_title|json_script:"autoTitle" }}{{ auto_description|json_script:"autoDesc" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var T = {{ title_max }}, D = {{ description_max }};
+  var title = document.getElementById("{{ form.meta_title.id_for_label }}");
+  var desc = document.getElementById("{{ form.meta_description.id_for_label }}");
+  var slug = document.getElementById("{{ form.slug.id_for_label }}");
+  var autoT = JSON.parse(document.getElementById("autoTitle").textContent);
+  var autoD = JSON.parse(document.getElementById("autoDesc").textContent);
+  var origSlug = slug.value;
+  function cut(s, n) { return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; }
+  function upd() {
+    var t = title.value.trim() || autoT, d = desc.value.trim().replace(/\s+/g, " ") || autoD;
+    document.getElementById("pvTitle").textContent = cut(t, T);
+    document.getElementById("pvDesc").textContent = cut(d, D);
+    var tl = document.getElementById("pvTitleLen"), dl = document.getElementById("pvDescLen");
+    tl.textContent = "Title " + t.length + "/" + T + (title.value.trim() ? "" : " (automatic)");
+    dl.textContent = "Description " + d.length + "/" + D + (desc.value.trim() ? "" : " (automatic)");
+    tl.className = t.length > T ? "text-danger" : ""; dl.className = d.length > D ? "text-danger" : (d.length < 70 ? "text-warning-emphasis" : "");
+    document.getElementById("slugWarn").hidden = slug.value === origSlug;
+  }
+  [title, desc, slug].forEach(function (el) { el.addEventListener("input", upd); });
+  upd();
+})();
+</script>
+{% endblock %}

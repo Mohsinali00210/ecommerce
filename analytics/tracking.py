@@ -111,23 +111,30 @@ def _geo_kwargs(loc):
 # ---------------------------------------------------------------------------
 # Visitor sessions and page views
 # ---------------------------------------------------------------------------
-def traffic_source(referrer, own_host, query):
+def traffic_source(referrer, own_host, query, ua="", share=None):
+    """direct / search / social / referral / campaign / email."""
+    from . import shares
     q = parse_qs(query or "")
+    medium = (q.get("utm_medium") or [""])[0].lower()
+    network = shares.social_network(referrer, (q.get("utm_source") or [""])[0], ua, share)
+    if share is not None:
+        if share.network == "email":
+            return "email"
+        return "social" if network or share.network in ("native", "copy") else "referral"
     if q.get("utm_source") or q.get("gclid") or q.get("fbclid"):
-        medium = (q.get("utm_medium") or [""])[0].lower()
         if medium == "email":
             return "email"
-        if q.get("fbclid"):
+        if network and not shares.is_paid(medium):
+            return "social"
+        if q.get("fbclid") and not q.get("utm_source"):
             return "social"
         return "campaign"
-    host = urlsplit(referrer or "").netloc.lower()
-    if not host or host == own_host:
-        return "direct"
-    if any(s in host for s in SEARCH):
-        return "search"
-    if any(s in host for s in SOCIAL):
-        return "social"
-    return "referral"
+    host = urlsplit(referrer or "").netloc.lower().split(":")[0]
+    if host and host != own_host.split(":")[0]:
+        if any(s in host for s in SEARCH):
+            return "search"
+        return "social" if network else "referral"
+    return "social" if network else "direct"     # in-app browsers often send no referrer
 
 
 def should_track(request, response, info, s):
@@ -162,12 +169,18 @@ def get_or_start_session(request, info, s, now):
     loc = location_for(info["ip"])
     ref = request.META.get("HTTP_REFERER", "")[:500]
     q = parse_qs(request.META.get("QUERY_STRING", ""))
+    from . import shares
+    share = info.get("share_obj")                       # opened a shared link just now
+    utm_source = (q.get("utm_source") or [""])[0]
     sess = VisitorSession.objects.create(
         session_id=uuid.uuid4().hex, visitor_id=info["visitor_id"],
         user=user if getattr(user, "is_authenticated", False) else None,
         ip_address=info["ip"], ip_masked=info["ip_masked"], accept_language=info["accept_language"],
         referrer_url=ref, traffic_source=traffic_source(ref, request.get_host().lower(),
-                                                        request.META.get("QUERY_STRING", "")),
+                                                        request.META.get("QUERY_STRING", ""), info.get("ua", ""),
+                                                        share),
+        social_network=shares.social_network(ref, utm_source, info.get("ua", ""), share)[:20],
+        share_link=share,
         utm_source=(q.get("utm_source") or [""])[0][:100], utm_medium=(q.get("utm_medium") or [""])[0][:100],
         utm_campaign=(q.get("utm_campaign") or [""])[0][:100],
         landing_page=request.get_full_path()[:500],
@@ -265,6 +278,8 @@ def _server_product_events(request, info, sess, match, now):
                     v = ProductVariant.objects.filter(product=p, sku=match.kwargs["sku"]).first()
                 product_event(ProductEvent.VIEW, p, v, info=info, session=sess)
         elif match.url_name == "MyCheckoutPage":
+            from . import shares
+            shares.bump(info, "checkouts", once_key="ck")
             items = request.session.get("checkout_items") or []
             ids = {int(i.get("product_id")) for i in items if str(i.get("product_id", "")).isdigit()}
             for p in Product.objects.filter(pk__in=ids):
@@ -343,6 +358,24 @@ def _order_flags(order, info, loc):
     return flags
 
 
+def _order_source(info):
+    """traffic_source / social_network of the visit the order was placed in (or the latest one)."""
+    sess = info.get("session_obj")
+    if sess is None and info.get("session_id"):
+        sess = VisitorSession.objects.filter(session_id=info["session_id"]).first()
+    if sess is None and info.get("visitor_id"):
+        sess = VisitorSession.objects.filter(visitor_id=info["visitor_id"]).order_by("-started_at").first()
+    if sess is None:
+        return {}
+    if sess.traffic_source == "direct" and sess.visitor_id:
+        # A direct return visit: credit the latest non-direct visit of the last 30 days (last non-direct click)
+        earlier = (VisitorSession.objects.filter(visitor_id=sess.visitor_id,
+                                                 started_at__gte=timezone.now() - timedelta(days=30))
+                   .exclude(traffic_source__in=["", "direct"]).order_by("-started_at").first())
+        sess = earlier or sess
+    return {"traffic_source": sess.traffic_source, "social_network": sess.social_network}
+
+
 @safe
 def record_order(order):
     """Called when an order is created (signal). Captures the evidence of who placed it."""
@@ -351,6 +384,12 @@ def record_order(order):
         loc = location_for(info.get("ip"))
         addr = getattr(order, "shipping_address", None)
         from django.conf import settings
+
+        from . import shares
+        source = _order_source(info)
+        share = shares.bump(info, "orders") if info else None
+        if share is not None:
+            type(share).objects.filter(pk=share.pk).update(revenue=F("revenue") + (order.total_amount or 0))
         OrderAudit.objects.update_or_create(order=order, defaults=dict(
             ip_address=info.get("ip"), ip_masked=info.get("ip_masked", False),
             forwarded_for=info.get("forwarded", ""), visitor_id=info.get("visitor_id", ""),
@@ -358,6 +397,8 @@ def record_order(order):
             payment_method=(order.payment_method or "")[:40], order_total=order.total_amount,
             shipping_city=(getattr(addr, "city", "") or "")[:100],
             terms_version=getattr(settings, "TERMS_VERSION", "")[:40],
+            traffic_source=source.get("traffic_source", ""), social_network=source.get("social_network", ""),
+            share_link=share,
             risk_flags=_order_flags(order, info, loc),
             details={"order_number": order.order_number, "has_request": bool(info)},
             **_device_kwargs(info), **_geo_kwargs(loc),

@@ -56,6 +56,7 @@
       <a href="{% url 'analytics_visitors' %}">Visitors &amp; traffic</a>
       <a href="{% url 'analytics_products' %}">Products</a>
       <a href="{% url 'analytics_pages' %}">Pages</a>
+      <a href="{% url 'analytics_social' %}">Social &amp; shares</a>
       <a href="{% url 'analytics_geo' %}">Locations map</a>
       {% if "view_visitor_ips" in admin_perms %}
       <a href="{% url 'analytics_ips' %}">IP history</a>
@@ -139,7 +140,12 @@
       <a href="{% url 'Blog-post' %}" id="BlogLink">Blog posts</a>
       <a href="{% url 'topbar_manage' %}">Top bar</a>
       <a href="{% url 'storefront_home_features' %}">Home page features</a>
+      <a href="{% url 'storefront_pages' %}">Store pages (About, Terms...)</a>
+      <a href="{% url 'storefront_seo_dashboard' %}">SEO dashboard</a>
       <a href="{% url 'storefront_seo' %}">SEO &amp; search engines</a>
+      <a href="{% url 'storefront_seo_bulk' 'product' %}">SEO editor (titles, descriptions)</a>
+      <a href="{% url 'storefront_seo_keywords' %}">Keyword map</a>
+      <a href="{% url 'storefront_seo_redirects' %}">Redirects &amp; broken links</a>
       <a href="{% url 'storefront_meta' %}">Meta Pixel &amp; Conversions API</a>
       <a href="{% url 'picture-page' %}" id="PictureButtonLink">Pictures</a>
       {% endif %}

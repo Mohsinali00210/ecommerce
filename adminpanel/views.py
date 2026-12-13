@@ -205,7 +205,17 @@ def error_403(request, exception=None):
     return _error_response(request, 403, "Access denied", "You don't have permission to view this page.")
 
 
+STOREFRONT_ERROR_SKIP = ("/Adminpanel/", "/admin/", "/api/", "/static/", "/media/")
+
+
 def error_404(request, exception=None):
+    wants_json = ("/api/" in request.path or request.headers.get("x-requested-with") == "XMLHttpRequest"
+                  or "application/json" in request.headers.get("accept", ""))
+    if not wants_json and not request.path.startswith(STOREFRONT_ERROR_SKIP):
+        from storefront.public_views import not_found_page
+        resp = not_found_page(request)           # shop layout with search + categories
+        if resp is not None:
+            return resp
     return _error_response(request, 404, "Page not found", "The page you're looking for doesn't exist or was moved.")
 
 

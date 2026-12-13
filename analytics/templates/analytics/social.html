@@ -1,0 +1,75 @@
+{% extends "analytics/_layout.html" %}
+{% load analytics_tags %}
+{% block analytics %}
+{% include "analytics/_head.html" with title="Social & shares" subtitle="Where visitors come from (Facebook, Instagram, TikTok, WhatsApp...), and what links shared from product pages bring in: visits, carts, checkouts and orders." %}
+
+<div class="row g-3 mb-3">
+  {% with t=share_totals %}
+  <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Shares</div><div class="fs-4 fw-semibold">{{ t.shares|default:0 }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Visits from shares</div><div class="fs-4 fw-semibold">{{ t.clicks|default:0 }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Add to cart</div><div class="fs-4 fw-semibold">{{ t.carts|default:0 }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Checkouts</div><div class="fs-4 fw-semibold">{{ t.checkouts|default:0 }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Orders</div><div class="fs-4 fw-semibold">{{ t.orders|default:0 }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Revenue</div><div class="fs-4 fw-semibold">Rs {{ t.revenue|default:0|floatformat:0 }}</div></div></div></div>
+  {% endwith %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="card h-100">
+    <div class="card-header d-flex justify-content-between align-items-center"><span>Social networks</span>
+      <a class="small" href="?{{ r.query }}&format=csv&table=networks">CSV</a></div>
+    <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+      <thead class="table-light"><tr><th class="ps-3">Network</th><th class="text-end">Visits</th><th class="text-end">Visitors</th><th class="text-end" title="Visits that opened a link shared from the shop">From shares</th><th class="text-end">Orders</th><th class="text-end">Revenue</th><th class="text-end pe-3">Conv.</th></tr></thead>
+      <tbody>{% for x in networks %}
+        <tr><td class="ps-3 fw-semibold">{{ x.label }}</td><td class="text-end">{{ x.n }}</td><td class="text-end">{{ x.visitors }}</td><td class="text-end">{{ x.from_shares }}</td>
+          <td class="text-end">{{ x.orders }}</td><td class="text-end">Rs {{ x.revenue|floatformat:0 }}</td><td class="text-end pe-3">{{ x.conversion }}%</td></tr>
+      {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No social visits in this period yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="card-footer small text-muted">Recognised from the shared link, <code>utm_source</code>, the referring site, or the in-app browser of Facebook / Instagram / TikTok (these apps often hide the referrer). Orders count the visit they came from, or the last non-direct visit in the 30 days before.</div>
+  </div></div>
+  <div class="col-lg-5"><div class="card h-100">
+    <div class="card-header">All traffic sources</div>
+    <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+      <thead class="table-light"><tr><th class="ps-3">Source</th><th class="text-end">Visits</th><th class="text-end">Orders</th><th class="text-end pe-3">Revenue</th></tr></thead>
+      <tbody>{% for x in sources %}
+        <tr><td class="ps-3">{{ x.label }}</td><td class="text-end">{{ x.n }} <span class="text-muted">({{ x.pct }}%)</span></td><td class="text-end">{{ x.orders }}</td><td class="text-end pe-3">Rs {{ x.revenue|floatformat:0 }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No visits in this period.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card h-100">
+    <div class="card-header">Shares by app</div>
+    <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+      <thead class="table-light"><tr><th class="ps-3">Shared to</th><th class="text-end">Shares</th><th class="text-end">Visits</th><th class="text-end">Carts</th><th class="text-end">Orders</th><th class="text-end pe-3">Revenue</th></tr></thead>
+      <tbody>{% for x in share_networks %}
+        <tr><td class="ps-3">{{ x.label }}</td><td class="text-end">{{ x.shares }}</td><td class="text-end">{{ x.clicks|default:0 }}</td><td class="text-end">{{ x.carts|default:0 }}</td><td class="text-end">{{ x.orders|default:0 }}</td><td class="text-end pe-3">Rs {{ x.revenue|default:0|floatformat:0 }}</td></tr>
+      {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Nobody used the Share button in this period.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div></div>
+  <div class="col-lg-7"><div class="card h-100">
+    <div class="card-header d-flex justify-content-between align-items-center"><span>Most shared products</span>
+      <a class="small" href="?{{ r.query }}&format=csv&table=shares">CSV</a></div>
+    <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+      <thead class="table-light"><tr><th class="ps-3">Product</th><th class="text-end">Shares</th><th class="text-end">Visits</th><th class="text-end">Carts</th><th class="text-end">Checkouts</th><th class="text-end">Orders</th><th class="text-end pe-3">Revenue</th></tr></thead>
+      <tbody>{% for x in share_products %}
+        <tr><td class="ps-3"><a href="/product/{{ x.product__slug }}/" target="_blank" rel="noopener">{{ x.product__name|truncatechars:50 }}</a></td>
+          <td class="text-end">{{ x.shares }}</td><td class="text-end">{{ x.clicks|default:0 }}</td><td class="text-end">{{ x.carts|default:0 }}</td><td class="text-end">{{ x.checkouts|default:0 }}</td><td class="text-end">{{ x.orders|default:0 }}</td><td class="text-end pe-3">Rs {{ x.revenue|default:0|floatformat:0 }}</td></tr>
+      {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No product shares yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div></div>
+</div>
+
+<div class="card">
+  <div class="card-header">Latest shares</div>
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+    <thead class="table-light"><tr><th class="ps-3">When</th><th>App</th><th>Product</th><th class="text-end">Visits</th><th class="text-end">Carts</th><th class="text-end">Orders</th><th class="text-end pe-3">Revenue</th></tr></thead>
+    <tbody>{% for s in recent %}
+      <tr><td class="ps-3">{{ s.created_at|date:"d M H:i" }}</td><td>{{ s.get_network_display }}</td><td>{{ s.product.name|default:s.page_url|truncatechars:50 }}</td>
+        <td class="text-end">{{ s.clicks }}</td><td class="text-end">{{ s.add_to_carts }}</td><td class="text-end">{{ s.orders }}</td><td class="text-end pe-3">Rs {{ s.revenue|floatformat:0 }}</td></tr>
+    {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No shares yet. The Share button is on every product page.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card-footer small text-muted">Results are counted for 30 days after someone opens a shared link (one visit per browser; the sharer's own clicks and orders are not counted).</div>
+</div>
+{% endblock %}

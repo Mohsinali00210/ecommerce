@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}SEO dashboard{% endblock %}
+{% block content %}
+<div class="sz-page-head">
+  <div><h2>SEO dashboard</h2>
+    <p>Everything search engines see, in one place, with the fixes that matter most at the top. Checked {{ a.built_at|naturaltime }}.</p></div>
+  <form method="post">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm" name="action" value="refresh"><i class="bi bi-arrow-repeat me-1"></i>Re-check now</button></form>
+</div>
+{% include "storefront/admin/_seo_nav.html" with tab="dashboard" %}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted">SEO health</div>
+    <div class="fs-3 fw-semibold {% if a.score >= 80 %}text-success{% elif a.score >= 50 %}text-warning-emphasis{% else %}text-danger{% endif %}">{{ a.score }}<span class="fs-6 text-muted">/100</span></div>
+    <div class="small text-muted">{{ a.suggestions|length }} thing{{ a.suggestions|length|pluralize }} to do</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted">Pages Google may index</div>
+    <div class="fs-3 fw-semibold">{{ a.indexable_total|intcomma }}</div>
+    <div class="small text-muted">{% for k, c in a.content.items %}{{ c.indexable }} {{ c.label|lower }}{% if not forloop.last %} · {% endif %}{% endfor %} · {{ a.store_pages }} pages</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted">Broken links / 404s</div>
+    <div class="fs-3 fw-semibold {% if a.links.broken or a.links.not_found %}text-danger{% endif %}">{% if a.links.broken is None %}–{% else %}{{ a.links.broken }}{% endif %} / {{ a.links.not_found }}</div>
+    <div class="small text-muted">{% if a.links.run %}link check {{ a.links.run.finished_at|naturaltime }}{% else %}link check not run yet{% endif %}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted">Google clicks (28 days)</div>
+    {% if a.search.report %}<div class="fs-3 fw-semibold">{{ a.search.report.totals.clicks|intcomma }}</div>
+    <div class="small text-muted">{{ a.search.report.totals.impressions|intcomma }} impressions · CTR {{ a.search.report.totals.ctr }}% · pos {{ a.search.report.totals.position }}</div>
+    {% else %}<div class="fs-3 fw-semibold text-muted">–</div><div class="small text-muted"><a href="#search">Connect Search Console</a></div>{% endif %}</div></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-header"><i class="bi bi-list-check me-1 text-primary"></i> Suggested fixes</div>
+  <ul class="list-group list-group-flush small">
+  {% for x in a.suggestions %}
+    <li class="list-group-item d-flex gap-2 align-items-start">
+      <span class="badge {% if x.priority == 1 %}bg-danger{% elif x.priority == 2 %}bg-warning text-dark{% else %}bg-secondary{% endif %} mt-1">{% if x.priority == 1 %}Now{% elif x.priority == 2 %}Soon{% else %}Later{% endif %}</span>
+      <span class="flex-grow-1">{{ x.text }}{% if x.count %} <b>({{ x.count|intcomma }})</b>{% endif %}</span>
+      {% if x.url %}<a class="btn btn-outline-primary btn-sm" href="{{ x.url }}">Fix</a>{% endif %}
+    </li>
+  {% empty %}<li class="list-group-item text-success"><i class="bi bi-check-circle me-1"></i>Nothing to fix. Well done.</li>{% endfor %}
+  </ul>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-7"><div class="card h-100"><div class="card-header"><i class="bi bi-file-text me-1 text-primary"></i> Titles, descriptions, keywords</div>
+    <div class="table-responsive"><table class="table table-sm small mb-0 align-top">
+      <thead class="table-light"><tr><th class="ps-3">Type</th><th class="text-end">Indexable</th><th class="text-end">Own title</th><th class="text-end">Own description</th><th>Warnings</th></tr></thead>
+      <tbody>{% for kind, c in a.content.items %}<tr>
+        <td class="ps-3"><a href="{% url 'storefront_seo_bulk' kind %}">{{ c.label }}</a>{% if c.hidden %}<div class="text-muted">{{ c.hidden }} hidden</div>{% endif %}</td>
+        <td class="text-end">{{ c.indexable }}</td><td class="text-end">{{ c.manual_title }}</td><td class="text-end">{{ c.manual_desc }}</td>
+        <td>{% for w in c.warnings %}<div>{{ w.label }}: <b>{{ w.count }}</b>{% if w.example %} <a class="text-muted" href="{% url 'storefront_seo_item' kind w.example.0 %}">e.g. {{ w.example.1|truncatechars:30 }}</a>{% endif %}</div>{% empty %}<span class="text-success">OK</span>{% endfor %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="card-footer small text-muted">Empty titles / descriptions use the automatic text, so nothing is ever blank. Duplicate titles: {{ a.keywords.dup_titles }} · competing keywords: {{ a.keywords.conflicts }} (<a href="{% url 'storefront_seo_keywords' %}">keyword map</a>).</div>
+  </div></div>
+  <div class="col-xl-5"><div class="card h-100"><div class="card-header"><i class="bi bi-image me-1 text-primary"></i> Images</div>
+    <ul class="list-group list-group-flush small">
+      <li class="list-group-item d-flex justify-content-between"><span>Product photos</span><b>{{ a.images.product_images|intcomma }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>…using the product name as alt text</span><b>{{ a.images.product_images_no_alt|intcomma }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>Visible products without a photo</span><b class="{% if a.images.products_without_image %}text-danger{% endif %}">{{ a.images.products_without_image }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>Category pictures without alt text</span><b>{{ a.images.categories_no_alt }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>Blog pictures without alt text</span><b>{{ a.images.posts_no_alt }}</b></li>
+    </ul>
+    <div class="card-footer small text-muted">WebP copies: <code>python manage.py optimize_images</code> (Phase 4).</div>
+  </div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header"><i class="bi bi-diagram-3 me-1 text-primary"></i> Sitemaps</div>
+    <ul class="list-group list-group-flush small">
+      <li class="list-group-item"><a href="{{ site }}/sitemap.xml" target="_blank" rel="noopener">{{ site }}/sitemap.xml</a> (submit this one in Search Console and Bing)</li>
+      {% for x in a.sitemaps %}<li class="list-group-item d-flex justify-content-between">
+        <span>{% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener">sitemap-{{ x.name }}.xml</a>{% else %}sitemap-{{ x.name }}.xml{% endif %}
+          {% if x.error %}<div class="text-danger">{{ x.error }}</div>{% endif %}</span><b>{{ x.count|intcomma }}</b></li>{% endfor %}
+    </ul></div></div>
+  <div class="col-lg-6" id="indexing"><div class="card h-100"><div class="card-header"><i class="bi bi-lightning me-1 text-primary"></i> Instant indexing (last 7 days)</div>
+    <div class="table-responsive"><table class="table table-sm small mb-0">
+      <thead class="table-light"><tr><th class="ps-3">When</th><th>Service</th><th>URLs</th><th class="pe-3">Result</th></tr></thead>
+      <tbody>{% for l in a.indexing.last %}<tr><td class="ps-3 text-nowrap">{{ l.created_at|date:"d M H:i" }}</td><td>{{ l.get_engine_display }}</td><td>{{ l.urls|length }}</td>
+        <td class="pe-3">{% if l.ok %}<span class="text-success">OK</span>{% else %}<span class="text-danger" title="{{ l.message }}">{{ l.status_code|default:"error" }}</span>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="4" class="text-center text-muted py-3">Nothing sent yet. Turn IndexNow on in <a href="{% url 'storefront_seo' %}">Settings</a>.</td></tr>{% endfor %}</tbody>
+    </table></div></div></div>
+</div>
+
+<div class="card mb-3" id="merchant"><div class="card-header"><i class="bi bi-bag-check me-1 text-primary"></i> Google Merchant feed vs. the shop
+  <span class="small text-muted">({{ a.merchant.checked }} product{{ a.merchant.checked|pluralize }} checked)</span></div>
+  {% if a.merchant.items %}<div class="table-responsive"><table class="table table-sm small mb-0 align-top">
+    <thead class="table-light"><tr><th class="ps-3">Product</th><th>Problem</th></tr></thead>
+    <tbody>{% for m in a.merchant.items %}<tr><td class="ps-3"><a href="{% url 'product_edit' m.id %}">{{ m.name|truncatechars:50 }}</a></td>
+      <td>{% for p in m.problems %}<div>{{ p }}</div>{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card-footer small text-muted">Google checks that the price and stock in the feed match the product page and checkout. Fix the promotion's minimum quantity, the variant prices, or the stock.</div>
+  {% else %}<div class="card-body small text-success"><i class="bi bi-check-circle me-1"></i>Prices and stock in the feed match what shoppers pay.</div>{% endif %}
+</div>
+
+<div class="card mb-3" id="search"><div class="card-header d-flex justify-content-between align-items-center">
+  <span><i class="bi bi-google me-1 text-primary"></i> Google Search Console</span>
+  {% if sc_ready and "manage_marketing" in admin_perms %}<form method="post" action="{% url 'storefront_seo_search_console' %}">{% csrf_token %}<button class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Fetch now</button></form>{% endif %}</div>
+  <div class="card-body small">
+    {% if not sc_ready %}
+      <ol class="mb-0">
+        <li>In <a href="{% url 'storefront_seo' %}">Settings</a>, paste the Google service account JSON key (the same one the Indexing API uses).</li>
+        <li>In Search Console › Settings › Users and permissions, add the service account's e-mail{% if a.search.last %}{% endif %} as a <b>Restricted</b> user.</li>
+        <li>Type the property in Settings: <code>sc-domain:shanzee.com</code> (domain property) or <code>https://shanzee.com/</code>.</li>
+      </ol>
+    {% else %}
+      {% if a.search.last and not a.search.last.ok %}<div class="alert alert-warning py-2">{{ a.search.last.message }}</div>{% endif %}
+      {% if a.search.report %}<div class="text-muted mb-2">{{ a.search.report.start_date|date:"d M" }} – {{ a.search.report.end_date|date:"d M Y" }} · fetched {{ a.search.report.fetched_at|naturaltime }} · updated daily</div>{% else %}<div class="text-muted">No data yet: press “Fetch now”.</div>{% endif %}
+    {% endif %}
+  </div>
+  {% if a.search.report %}
+  <div class="row g-0 border-top">
+    <div class="col-lg-6 border-end"><div class="px-3 pt-2 fw-semibold small">Top pages</div>
+      <div class="table-responsive"><table class="table table-sm small mb-0">
+        <thead><tr><th class="ps-3">Page</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end pe-3">Pos.</th></tr></thead>
+        <tbody>{% for r in a.search.top_pages %}<tr><td class="ps-3 text-break"><a href="{{ r.key }}" target="_blank" rel="noopener">{{ r.key|cut:site|default:"/"|truncatechars:50 }}</a></td><td class="text-end">{{ r.clicks }}</td><td class="text-end">{{ r.impressions }}</td><td class="text-end pe-3">{{ r.position }}</td></tr>{% endfor %}</tbody>
+      </table></div></div>
+    <div class="col-lg-6"><div class="px-3 pt-2 fw-semibold small">Top searches</div>
+      <div class="table-responsive"><table class="table table-sm small mb-0">
+        <thead><tr><th class="ps-3">Search</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end pe-3">Pos.</th></tr></thead>
+        <tbody>{% for r in a.search.top_queries %}<tr><td class="ps-3">{{ r.key }}</td><td class="text-end">{{ r.clicks }}</td><td class="text-end">{{ r.impressions }}</td><td class="text-end pe-3">{{ r.position }}</td></tr>{% endfor %}</tbody>
+      </table></div></div>
+  </div>
+  {% if a.search.opportunities %}<div class="border-top px-3 py-2 small"><div class="fw-semibold mb-1">Almost on page 1 (position 4–15): improve these first</div>
+    {% for r in a.search.opportunities %}<div><a href="{{ r.key }}" target="_blank" rel="noopener">{{ r.key|cut:site|default:"/" }}</a> <span class="text-muted">pos {{ r.position }} · {{ r.impressions }} impressions · {{ r.clicks }} clicks</span></div>{% endfor %}</div>{% endif %}
+  {% if a.search.low_ctr %}<div class="border-top px-3 py-2 small"><div class="fw-semibold mb-1">High position, few clicks: rewrite the title / description</div>
+    {% for r in a.search.low_ctr %}<div><a href="{{ r.key }}" target="_blank" rel="noopener">{{ r.key|cut:site|default:"/" }}</a> <span class="text-muted">pos {{ r.position }} · CTR {{ r.ctr }}%</span></div>{% endfor %}</div>{% endif %}
+  {% endif %}
+</div>
+
+<div class="card"><div class="card-header"><i class="bi bi-bar-chart me-1 text-primary"></i> Google Analytics 4</div>
+  <div class="card-body small">{% if s.google_analytics_id %}GA4 <code>{{ s.google_analytics_id }}</code> is on, with Consent Mode v2: it only stores cookies after the visitor accepts the cookie banner (<a href="{% url 'storefront_seo' %}">cookie settings</a>).
+  {% else %}GA4 is off. Paste the measurement ID (G-XXXXXXX) in <a href="{% url 'storefront_seo' %}">Settings</a>. It starts in Consent Mode v2 (no cookies until the visitor accepts).{% endif %}</div>
+</div>
+{% endblock %}

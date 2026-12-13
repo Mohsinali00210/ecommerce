@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#198754">
-<script>document.documentElement.classList.add("js");</script>
+<script>document.documentElement.classList.add("js");try{localStorage.removeItem("access_token");localStorage.removeItem("refresh_token");}catch(e){}/* the shop no longer keeps API tokens in the browser */</script>
 <!-- theme engine: applies saved mode + colours before first paint (no flash) -->
 <script src="{% static 'js/theme.js' %}"></script>
 {% block seo %}{% seo_head %}{% endblock %}
@@ -13,13 +13,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="dns-prefetch" href="https://connect.facebook.net">
 <link rel="dns-prefetch" href="https://www.googletagmanager.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Poppins:wght@400;500;600;700&family=Sacramento&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <meta name="google-site-verification" content="4MnOU8EMmajG79O8M2WDuOmkYrw1-C9fpg2c3SnGeSY" />
 <meta name="msvalidate.01" content="92FFFA2EDE1D5ADE0EA708B984174F22" />
@@ -72,446 +70,7 @@
     notifications: 0
   };
 </script>
-<style>
-/* ===== Enhanced Header & Navigation ===== */
-
-/* Topbar */
-.topbar {
-  background: var(--sz-green-deep) !important;
-  color: #eae6da;
-  font-size: .82rem;
-  padding: .5rem 0;
-}
-.topbar a { color: #eae6da; opacity: .9; }
-.topbar a:hover { color: var(--sz-gold-light); opacity: 1; }
-.topbar .topbar-perk { display: flex; align-items: center; gap: .4rem; }
-.topbar .topbar-perk i { color: var(--sz-gold-light); }
-.topbar .divider { opacity: .35; }
-
-/* Site Header */
-.site-header {
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border);
-  {% comment %} position: sticky; {% endcomment %}
-  top: 0;
-  z-index: 1030;
-  transition: box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
-}
-.site-header.is-scrolled { box-shadow: var(--shadow-sm); }
-
-.brand-mark {
-  font-family: var(--font-display);
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -.02em;
-}
-.brand-mark .dot { color: var(--accent); }
-
-/* ===== MOBILE SEARCH TOGGLE ===== */
-.mobile-search-toggle {
-  display: none;
-  background: none;
-  border: none;
-  font-size: 1.3rem;
-  color: var(--text);
-  padding: 0 8px;
-}
-.mobile-search-toggle:hover { color: var(--accent); }
-
-/* ===== MOBILE SEARCH OVERLAY ===== */
-.mobile-search-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.92);
-  z-index: 1090;
-  display: none;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 15vh;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.mobile-search-overlay.show {
-  display: flex;
-  opacity: 1;
-}
-.mobile-search-overlay .search-container {
-  width: 90%;
-  max-width: 500px;
-  position: relative;
-}
-.mobile-search-overlay input {
-  width: 100%;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid var(--brass);
-  color: #fff;
-  font-family: var(--font-display);
-  font-size: 1.8rem;
-  padding: 0.8rem 0;
-  outline: none;
-}
-.mobile-search-overlay input::placeholder {
-  color: rgba(255, 255, 255, 0.4);
-}
-.mobile-search-overlay .search-close {
-  position: absolute;
-  top: -60px;
-  right: 0;
-  color: #fff;
-  font-size: 1.8rem;
-  cursor: pointer;
-  background: none;
-  border: none;
-}
-
-/* ===== HEADER SEARCH (Desktop) ===== */
-.header-search { max-width: 640px; flex: 1; }
-.header-search-form {
-  border: 1px solid var(--line, #dcd6c8);
-  border-radius: 6px;
-  overflow: hidden;
-  background: #fff;
-  display: flex;
-  align-items: center;
-}
-.header-search-input {
-  border: none;
-  box-shadow: none;
-  flex: 1;
-  font-size: .9rem;
-  padding: .6rem .85rem;
-  background: transparent;
-}
-.header-search-input:focus { box-shadow: none; outline: none; }
-.header-search-btn {
-  background: #000000;
-  color: #fff;
-  border: none;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.header-search-btn:hover { background: var(--sz-green-deep); }
-
-/* ===== SECONDARY NAV STRIP ===== */
-.category-navbar {
-  background: var(--sz-green-deep) !important;
-  border-top: 1px solid rgba(255,255,255,.08);
-}
-.category-navbar .main-nav {
-  display: flex;
-  gap: 1.5rem;
-  margin-left: 1.5rem;
-  flex-wrap: wrap;
-}
-.category-navbar .nav-link {
-  color: rgba(255,255,255,.85) !important;
-  font-size: .88rem;
-  padding: .8rem 0;
-  transition: color 0.2s ease;
-}
-.category-navbar .nav-link:hover { color: var(--brass); }
-
-.cat-flyout-btn {
-  background: var(--brass);
-  color: #fff;
-  border: none;
-  border-radius: 0;
-  padding: .8rem 1.2rem;
-  font-size: .88rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.cat-flyout-btn:hover { background: var(--brass-deep); color: #fff; }
-
-.cat-flyout-panel {
-  min-width: 260px;
-  padding: .5rem;
-  border-radius: 6px;
-}
-.cat-flyout-item {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-  padding: .5rem .75rem;
-  border-radius: 4px;
-  color: var(--ink, #1f1f1f);
-  font-size: .88rem;
-  text-decoration: none;
-}
-.cat-flyout-item:hover { background: #f4f1ea; color: var(--brass); }
-.cat-flyout-item i { width: 18px; text-align: center; color: var(--brass); }
-
-.find-deal-btn {
-  border-radius: 4px;
-  font-weight: 600;
-}
-.btn-brass2 {
-  background: var(--brass);
-  color: var(--on-accent);
-  border: 1px solid var(--accent-deep);
-  font-weight: 600;
-  letter-spacing: .01em;
-  border-radius: var(--radius-sm);
-  padding: .65rem 1.4rem;
-  transition: all var(--dur) var(--ease);
-}
-.btn-brass2:hover {
-  background: var(--brass-deep);
-  border-color: var(--accent-deep);
-  color: #fff;
-  transform: translateY(-1px);
-}
-
-/* ===== ICON BADGE ===== */
-.icon-badge {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  background: var(--rust);
-  color: #fff;
-  font-size: .62rem;
-  font-weight: 700;
-  min-width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 3px;
-}
-
-/* ===== RESPONSIVE ===== */
-
-/* Tablets & below */
-@media (max-width: 991.98px) {
-  /* Keep the menu, logo, and search together in the compact header row. */
-  .site-header > .container-xl {
-    flex-wrap: nowrap !important;
-  }
-  .header-search {
-    display: block;
-    flex: 1 1 0%;
-    order: 3;
-    min-width: 0;
-  }
-  .header-search-form {
-    width: 100%;
-  }
-  .header-search-input {
-    min-width: 0;
-  }
-  .header-actions,
-  .mobile-search-toggle { display: none !important; }
-  
-  /* Hide secondary nav on mobile/tablet */
-  .category-navbar.d-none.d-lg-block { display: none !important; }
-  
-  /* Brand adjustment */
-  .brand-mark { font-size: 1.3rem; }
-  
-  /* Header spacing */
-  .site-header .container-xl { padding: 0.6rem 16px; }
-}
-
-/* Mobile phones */
-@media (max-width: 575.98px) {
-  /* Hide some topbar items */
-  .topbar .d-flex.gap-4 .topbar-perk.d-none.d-md-flex { display: none !important; }
-  .topbar .d-none.d-md-flex.align-items-center.gap-3 { display: none !important; }
-  
-  /* Smaller brand */
-  .brand-mark { font-size: 1.1rem; }
-  
-  /* Smaller icons */
-  .btn-icon { width: 34px; height: 34px; font-size: 0.9rem; }
-  
-  /* Compact header */
-  .site-header .container-xl { padding: 0.4rem 12px; }
-  
-  /* Hide account text on mobile */
-  .header-account-btn .d-none.d-lg-flex { display: none !important; }
-  
-  /* Header icons spacing */
-  .d-flex.align-items-center.gap-2 { gap: 0.3rem !important; }
-}
-
-/* Small phones */
-@media (max-width: 400px) {
-  .brand-mark { font-size: 0.95rem; }
-  .btn-icon { width: 30px; height: 30px; font-size: 0.8rem; }
-  .mobile-search-toggle { font-size: 1rem; }
-}
-
-/* ===== MOBILE ASIDE (Offcanvas) ===== */
-.offcanvas {
-  background: var(--bg-elevated);
-  border-right: 1px solid var(--border);
-}
-.offcanvas-header {
-  border-bottom: 1px solid var(--border);
-  padding: 1rem;
-}
-.offcanvas-body {
-  padding: 1rem;
-}
-.offcanvas-body .cat-flyout-item {
-  padding: 0.7rem 0.5rem;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-}
-.offcanvas-body .cat-flyout-item:last-child { border-bottom: none; }
-.offcanvas-body .nav-link {
-  font-size: 1rem;
-  padding: 0.7rem 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-}
-.offcanvas-body .nav-link:last-child { border-bottom: none; }
-.offcanvas-body .nav-link:hover { color: var(--accent); }
-
-/* ===== Chat / Floating ===== */
-.floating-stack {
-  position: fixed;
-  right: 22px;
-  bottom: 22px;
-  z-index: 1050;
-  display: flex;
-  flex-direction: column;
-  gap: .7rem;
-  align-items: flex-end;
-}
-.fab {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-lg);
-  font-size: 1.2rem;
-  border: none;
-  transition: transform var(--dur) var(--ease);
-}
-.fab:hover { transform: scale(1.08) translateY(-2px); }
-.fab-chat { background: var(--ink); color: var(--brass); }
-.fab-whatsapp { background: #25D366; color: #fff; }
-.fab-top {
-  background: var(--bg-elevated);
-  color: var(--text);
-  border: 1px solid var(--border);
-  width: 42px;
-  height: 42px;
-  opacity: 0;
-  pointer-events: none;
-}
-.fab-top.show { opacity: 1; pointer-events: auto; }
-
-/* Chat Window */
-.chat-window {
-  position: fixed;
-  right: 22px;
-  bottom: 90px;
-  width: 340px;
-  height: 440px;
-  background: var(--bg-elevated);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  z-index: 1060;
-  overflow: hidden;
-  transform: translateY(16px) scale(.97);
-  opacity: 0;
-  visibility: hidden;
-  transition: all var(--dur) var(--ease);
-}
-.chat-window.show { transform: none; opacity: 1; visibility: visible; }
-.chat-header {
-  background: var(--ink);
-  color: #fff;
-  padding: .9rem 1.1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.chat-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: .6rem;
-}
-.chat-bubble {
-  max-width: 80%;
-  padding: .6rem .85rem;
-  border-radius: 12px;
-  font-size: .85rem;
-}
-.chat-bubble.them {
-  background: var(--bg-soft);
-  align-self: flex-start;
-  border-bottom-left-radius: 2px;
-}
-.chat-bubble.me {
-  background: var(--accent);
-  color: var(--on-accent);
-  align-self: flex-end;
-  border-bottom-right-radius: 2px;
-}
-.chat-footer {
-  border-top: 1px solid var(--border);
-  padding: .6rem;
-  display: flex;
-  gap: .5rem;
-}
-.chat-footer input {
-  border: none;
-  background: var(--bg-soft);
-  border-radius: 20px;
-  padding: .5rem 1rem;
-  flex: 1;
-}
-.chat-footer input:focus { outline: none; }
-
-/* ===== UTILITY ===== */
-.text-muted-custom { color: var(--text-muted) !important; }
-.btn-icon {
-  width: 40px;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text);
-  transition: all var(--dur) var(--ease);
-  position: relative;
-}
-.btn-icon:hover { border-color: var(--accent); color: var(--accent); }
-.btn-link.nav-link {
-  background: none;
-  border: none;
-  padding: 0;
-}
-.header-account-btn { border: none; background: none; }
-
-
-.header-profile-pic {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    object-fit: cover;
-}
-</style>
+<link rel="stylesheet" href="{% static 'css/storefront-base.css' %}">
 {% if analytics_pv %}<meta name="sz-pv" content="{{ analytics_pv }}">{% endif %}
 {% meta_pixel %}
 </head>
@@ -596,14 +155,14 @@
                       alt="{{ request.user.full_name|default:'Profile' }}"
                       class="header-profile-pic"> 
               {% else %}
-                  <i class="fa-solid fa-circle-user fs-5"></i> 
+                  <i class="bi bi-person-circle fs-5"></i> 
               {% endif %}
               <span class="d-none d-lg-flex flex-column lh-1 text-start">
                   <small class="text-muted-custom" style="font-size:.65rem;">Account</small>
                   <span>{{ request.user.full_name|default:request.user.email|truncatechars:14 }}</span>
               </span>
           {% else %}
-              <i class="fa-solid fa-circle-user fs-5"></i>
+              <i class="bi bi-person-circle fs-5"></i>
               <span class="d-none d-lg-flex flex-column lh-1 text-start">
                   <small class="text-muted-custom" style="font-size:.65rem;">Account</small>
                   <span>Login / Register</span>
@@ -757,11 +316,11 @@
       </div>
       <div class="col-6 col-lg-2">
         <h6>Company</h6>
-        <ul><li><a href="#">About</a></li><li><a href="#">Careers</a></li><li><a href="#">Sustainability</a></li><li><a href="#">Press</a></li></ul>
+        <ul>{% store_pages_links as footer_pages %}{% for t, u in footer_pages %}<li><a href="{{ u }}">{{ t }}</a></li>{% endfor %}<li><a href="{% url 'storefront_privacy' %}">Privacy Policy</a></li><li><a href="{% url 'home:blog' %}">Blog</a></li></ul>
       </div>
     </div>
     <div class="footer-bottom d-flex flex-wrap justify-content-between align-items-center">
-      <span>© 2026 Shan Zee. All rights reserved. &middot; <a href="{% url 'storefront_privacy' %}">Privacy Policy</a></span>
+      <span>© {% now "Y" %} Shan Zee. All rights reserved. &middot; <a href="{% url 'storefront_privacy' %}">Privacy Policy</a> &middot; <a href="{% url 'storefront_page_terms' %}">Terms</a> &middot; <a href="#" data-cookie-settings>Cookie settings</a></span>
       <div class="payment-icons">
         <i class="bi bi-credit-card"></i><i class="bi bi-paypal"></i><i class="bi bi-apple"></i><i class="bi bi-google"></i>
       </div>
@@ -856,24 +415,24 @@ function executeScripts(container) {
           <div class="mb-3">
             <label class="form-label fw-medium">Email Address</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-solid fa-user"></i></span>
+              <span class="input-group-text"><i class="bi bi-person"></i></span>
               <input type="email" name="username" class="form-control" placeholder="you@email.com" required>
             </div>
           </div>
           <div class="mb-3">
             <label class="form-label fw-medium">Password</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
+              <span class="input-group-text"><i class="bi bi-lock"></i></span>
               <input type="password" name="password" id="password" class="form-control" placeholder="Enter password" required>
               <button type="button" class="input-group-text" onclick="togglePassword('password', this)">
-                <i class="fa-solid fa-eye"></i>
+                <i class="bi bi-eye"></i>
               </button>
             </div>
           </div>
           <button type="submit" class="btn btn-brass w-100 py-2" id="loginBtn"><i class="bi bi-box-arrow-in-right me-1"></i>Login</button>
           {% load socialaccount %}
           <a href="{% provider_login_url 'google' %}" class="btn btn-outline-danger w-100 mt-3">
-            <i class="fa-brands fa-google me-2"></i>Continue with Google
+            <i class="bi bi-google me-2"></i>Continue with Google
           </a>
           <div class="text-center mt-3">
             <span style="cursor:pointer;" data-bs-toggle="modal" data-bs-target="#registerModal" data-bs-dismiss="modal" class="text-decoration-underline">
@@ -981,6 +540,7 @@ function executeScripts(container) {
             <div class="invalid-feedback" id="password2Error">Passwords do not match.</div>
           </div>
 
+          {% url 'register_api' as ts_ep %}{% turnstile "signup" ts_ep %}
           <button type="submit" class="btn btn-brass w-100" id="registerBtn"><i class="bi bi-person-plus me-1"></i>Register</button>
           
           <div class="text-center mt-3">
@@ -1478,10 +1038,10 @@ function executeScripts(container) {
       if (!input || !icon) return;
       if (input.type === "password") {
         input.type = "text";
-        icon.classList.replace("fa-eye", "fa-eye-slash");
+        icon.classList.replace("bi-eye", "bi-eye-slash");
       } else {
         input.type = "password";
-        icon.classList.replace("fa-eye-slash", "fa-eye");
+        icon.classList.replace("bi-eye-slash", "bi-eye");
       }
     };
 
@@ -1505,7 +1065,7 @@ function executeScripts(container) {
           });
           const data = await response.json();
           if (data.success) {
-            btn.innerHTML = `<i class="fa-solid fa-check me-2"></i>Success`;
+            btn.innerHTML = `<i class="bi bi-check-lg me-2"></i>Success`;
             window.location.href = data.redirect;
           } else {
             errorDiv.textContent = data.message;
@@ -1696,7 +1256,7 @@ function executeScripts(container) {
             
             if (data.redirect_url) {
               setTimeout(() => {
-                window.location.href = "https://shanzee.com";
+                window.location.reload();   // signed in now: stay on this page
               }, 1500);
             }
             return;
@@ -1885,6 +1445,7 @@ function executeScripts(container) {
   });
 </script>
 {% block extra_js %}{% endblock %}
+{% cookie_banner %}
 
 {% if analytics_pv %}
 {% if product and request.resolver_match.url_name == "Product_Details" %}<div hidden data-sz-product="{{ product.id }}" data-sz-variant="{{ selected_variant.id|default:'' }}"></div>{% endif %}

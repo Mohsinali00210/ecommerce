@@ -199,16 +199,37 @@ def register_view(request):
             "mobile": mobile
         }
 
-        # Validation
-        if not full_name or not email or not password1:
-            error = "Full name, email, and password are required."
+        # Validation (same rules as the sign-up pop-up: adminpanel/validation.py + Django password rules)
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as _VE
+
+        from adminpanel import spam
+        from adminpanel import validation as v
+        values, errors = v.collect({
+            "full_name": lambda: v.person_name(full_name, "Full name"),
+            "email": lambda: v.email(email),
+            "mobile": lambda: v.pk_mobile(mobile, required=False),
+        })
+        spam_error = spam.check(request, "signup")
+        if spam_error:
+            error = spam_error
+        elif errors:
+            error = next(iter(errors.values()))
+        elif not password1:
+            error = "Password is required."
         elif password1 != password2:
             error = "Passwords do not match."
-        elif User.objects.filter(email=email).exists():
+        elif User.objects.filter(email__iexact=values["email"]).exists():
             error = "Email is already registered."
-        elif mobile and User.objects.filter(mobile=mobile).exists():
+        elif values["mobile"] and User.objects.filter(mobile=values["mobile"]).exists():
             error = "Mobile number is already registered."
         else:
+            try:
+                validate_password(password1, User(email=values["email"], full_name=values["full_name"]))
+            except _VE as exc:
+                error = " ".join(exc.messages)
+        if request.method == "POST" and error is None:
+            full_name, email, mobile = values["full_name"], values["email"], values["mobile"] or None
             # Create user
             user = User(
                 full_name=full_name,
@@ -231,6 +252,10 @@ from django.core.exceptions import ValidationError
 @require_POST
 @ratelimit(key="ip", rate="10/h", method="POST", block=True)
 def register_api(request):
+    from adminpanel import spam
+    spam_error = spam.check(request, "signup")
+    if spam_error:
+        return JsonResponse({"success": False, "field": None, "message": spam_error})
 
     full_name = request.POST.get("full_name", "").strip()
     email = request.POST.get("email", "").strip().lower()
@@ -252,13 +277,11 @@ def register_api(request):
         })
 
 
-    if len(full_name) < 2:
-
-        return JsonResponse({
-            "success": False,
-            "field": "full_name",
-            "message": "Full name must contain at least 2 characters."
-        })
+    from adminpanel import validation as _v
+    try:
+        full_name = _v.person_name(full_name, "Full name")
+    except ValidationError as exc:
+        return JsonResponse({"success": False, "field": "full_name", "message": exc.messages[0]})
 
 
     # -----------------------------------------
@@ -301,31 +324,11 @@ def register_api(request):
 
     if mobile:
 
-        if not mobile.isdigit():
-
-            return JsonResponse({
-                "success": False,
-                "field": "mobile",
-                "message": "Mobile number must contain digits only."
-            })
-
-
-        if len(mobile) != 11:
-
-            return JsonResponse({
-                "success": False,
-                "field": "mobile",
-                "message": "Mobile number must be exactly 11 digits."
-            })
-
-
-        if not mobile.startswith("03"):
-
-            return JsonResponse({
-                "success": False,
-                "field": "mobile",
-                "message": "Mobile number must start with 03. Example: 03001234567."
-            })
+        from adminpanel import validation
+        try:
+            mobile = validation.pk_mobile(mobile)     # 0300-1234567 / +92 300 ... -> 03001234567
+        except ValidationError as exc:
+            return JsonResponse({"success": False, "field": "mobile", "message": exc.messages[0]})
 
 
         if User.objects.filter(mobile=mobile).exists():
@@ -381,6 +384,12 @@ def register_api(request):
         })
 
 
+    from django.contrib.auth.password_validation import validate_password
+    try:
+        validate_password(password1, User(email=email, full_name=full_name))
+    except ValidationError as exc:
+        return JsonResponse({"success": False, "field": "password1", "message": " ".join(exc.messages)})
+
     # -----------------------------------------
     # CREATE USER
     # -----------------------------------------
@@ -388,7 +397,7 @@ def register_api(request):
     user=User.objects.create(
         full_name=full_name,
         email=email,
-        mobile=mobile,
+        mobile=mobile or None,          # empty = no number (the column is unique)
         password=make_password(password1)
     )
     login( request, user, backend="django.contrib.auth.backends.ModelBackend" )

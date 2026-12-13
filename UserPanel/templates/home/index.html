@@ -791,9 +791,9 @@
           <div class="hero-slide">
  
             <img class="hero-slide-img"
-                 src="{{ slide.picture.url }}"
-                 alt="{{ slide.alt|default:slide.title|default:'' }}"
-                 {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+                 src="{% img_src slide.picture 1600 %}"
+                 {% if forloop.first %}{% img_attrs slide.picture sizes="100vw" priority=True %}{% else %}{% img_attrs slide.picture sizes="100vw" %}{% endif %}
+                 alt="{{ slide.alt|default:slide.title|default:'' }}">
  
             <div class="container-xl">
               <div class="row">
@@ -803,7 +803,8 @@
                   {% endif %}
  
                   {% if slide.title %}
-                    <h1 class="font-display">{{ slide.title|linebreaksbr }}</h1>
+                    {# one <h1> per page: the first slide; the others are <h2> with the same look #}
+                    {% if forloop.first %}<h1 class="font-display">{{ slide.title|linebreaksbr }}</h1>{% else %}<h2 class="font-display hero-title">{{ slide.title|linebreaksbr }}</h2>{% endif %}
                   {% endif %}
  
                   {% if slide.description %}
@@ -829,7 +830,7 @@
                 <div class="col-lg-7">
                   <div class="hero-eyebrow">New Season</div>
                   <h1 class="font-display">Considered goods,<br>made to outlast trend.</h1>
-                  <a href="products:shop" class="btn btn-brass btn-lg"><i class="bi bi-bag me-1"></i>Shop the Edit</a>
+                  <a href="{% url 'home:search-products' %}" class="btn btn-brass btn-lg"><i class="bi bi-bag me-1"></i>Shop the Edit</a>
                 </div>
               </div>
             </div>
@@ -944,7 +945,7 @@
       {% for category in categories %}
         <div class="col-6 col-md-3">
           <a href="{{ category.get_absolute_url }}" class="cat-card d-block reveal">
-            <img src="{{ category.image.url }}" alt="{{ category.name }}">
+            <img src="{% img_src category.image 800 %}" {% img_attrs category.image sizes="(max-width: 768px) 50vw, 25vw" %} alt="{{ category.image_alt|default:category.name }}">
             <div class="cat-label"><div class="fw-semibold">{{ category.name }}</div><small>{{ category.product_count|default:"" }} items</small></div>
           </a>
         </div>
@@ -1059,6 +1060,7 @@
                             <button type="submit" class="btn btn-brass px-4"><i class="bi bi-envelope-paper-heart me-1"></i>Subscribe</button>
                         </div>
                         <small id="newsletterMessage" class="mt-2 d-block"></small>
+                        {% url 'subscribe' as ts_ep %}{% turnstile "newsletter" ts_ep %}
                     </form>
                 </div>
             </div>

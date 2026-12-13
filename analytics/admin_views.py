@@ -267,3 +267,29 @@ def privacy_action(request):
                        ip=iputil.mask(ip) if ip else "", rows=n)
         messages.success(request, f"Erased {n} analytics record(s). Order audit records were kept but anonymised.")
     return redirect("analytics_settings")
+
+
+# ---------------------------------------------------------------------------
+# Social networks & shared links
+# ---------------------------------------------------------------------------
+def social(request):
+    from .models import ShareLink
+    r = reports.parse_range(request)
+    data = {"sources": reports.source_table(r), "networks": reports.network_table(r),
+            "share_totals": reports.share_totals(r), "share_networks": reports.share_network_table(r),
+            "share_products": reports.share_product_table(r)}
+    if request.GET.get("format") == "csv":
+        table = request.GET.get("table", "networks")
+        if table == "shares":
+            return _csv("shared-products", ["Product", "Shares", "Visits", "Add to cart", "Checkouts", "Orders",
+                                            "Revenue"],
+                        [(x["product__name"], x["shares"], x["clicks"], x["carts"], x["checkouts"], x["orders"],
+                          x["revenue"]) for x in data["share_products"]])
+        return _csv("social-networks", ["Network", "Visits", "Visitors", "From shared links", "Orders", "Revenue",
+                                        "Conversion %"],
+                    [(x["label"], x["n"], x["visitors"], x["from_shares"], x["orders"], x["revenue"],
+                      x["conversion"]) for x in data["networks"]])
+    data["recent"] = (ShareLink.objects.filter(created_at__range=(r.start_dt, r.end_dt))
+                      .select_related("product")[:30])
+    data["chart"] = json.dumps({"networks": [[x["label"], x["n"]] for x in data["networks"]]})
+    return render(request, "analytics/social.html", _base(request, r, tab="social", **data))

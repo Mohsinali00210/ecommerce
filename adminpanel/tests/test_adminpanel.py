@@ -449,13 +449,13 @@ class ErrorAndLoggingTests(Base):
             c.get(CAT_API, **jwt(self.root))
         for h in __import__("logging").getLogger("app").handlers:
             h.flush()
-        lines = (Path(settings.LOG_DIR) / "error.log").read_text().strip().splitlines()
+        lines = (Path(settings.LOG_DIR) / "error.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()
         entry = [json.loads(x) for x in lines if "file log check" in x][-1]
         self.assertEqual(entry["level"], "ERROR")
         self.assertIn("file log check", entry["message"])
         for key in ("ts", "request_id", "path", "method", "ip", "exception"):
             self.assertIn(key, entry)
-        sec = (Path(settings.LOG_DIR) / "security.log").read_text()
+        sec = (Path(settings.LOG_DIR) / "security.log").read_text(encoding="utf-8", errors="replace")
         self.assertIn('"logger": "security"', sec)
 
     def test_logs_page_filters(self):

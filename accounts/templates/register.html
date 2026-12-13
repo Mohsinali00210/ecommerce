@@ -1,5 +1,5 @@
 {% extends "base2.html" %}
-{% load static %}
+{% load static storefront_tags %}
 
 {% block content %}
 
@@ -197,6 +197,7 @@
 
 
               <!-- REGISTER BUTTON -->
+              {% turnstile "signup" %}
               <button type="submit"
                       class="btn btn-brass w-100"
                       id="registerBtn">

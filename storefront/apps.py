@@ -7,4 +7,4 @@ class StorefrontConfig(AppConfig):
     verbose_name = "Storefront & SEO"
 
     def ready(self):
-        from . import signals  # noqa: F401
+        from . import redirects, signals  # noqa: F401

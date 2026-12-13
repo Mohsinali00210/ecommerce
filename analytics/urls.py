@@ -13,6 +13,7 @@ admin_urlpatterns = [
     path("sessions/<str:session_id>/", admin_views.session_detail, name="analytics_session"),
     path("activity/", admin_views.activity, name="analytics_activity"),
     path("orders/", admin_views.order_audits, name="analytics_orders"),
+    path("social/", admin_views.social, name="analytics_social"),
     path("settings/", admin_views.privacy_settings, name="analytics_settings"),
     path("settings/action/", admin_views.privacy_action, name="analytics_privacy_action"),
 ]
@@ -20,4 +21,5 @@ admin_urlpatterns = [
 # Mounted at /a/ (public beacon)
 public_urlpatterns = [
     path("collect/", views.collect, name="analytics_collect"),
+    path("share/", views.share, name="analytics_share"),
 ]

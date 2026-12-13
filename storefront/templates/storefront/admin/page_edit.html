@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{% if page.pk %}{{ page.title }}{% else %}New page{% endif %}{% endblock %}
+{% block content %}
+<div class="sz-page-head">
+  <div><h2>{% if page.pk %}{{ page.title }}{% else %}New page{% endif %}</h2>
+    <p><a href="{% url 'storefront_pages' %}"><i class="bi bi-arrow-left"></i> All store pages</a></p></div>
+  {% if public_url %}<a href="{{ public_url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>View page</a>{% endif %}
+</div>
+<form method="post" novalidate>{% csrf_token %}
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="card mb-3"><div class="card-body row g-3">
+      {% include "storefront/admin/_f.html" with f=form.title col="col-md-7" %}
+      {% include "storefront/admin/_f.html" with f=form.slug col="col-md-5" %}
+      {% include "storefront/admin/_f.html" with f=form.body %}
+      <div class="col-12 small text-muted">
+        Formatting: <code>## Heading</code>, <code>- bullet</code>, <code>1. numbered</code>, <code>**bold**</code>, <code>[link text](/contact/)</code>, blank line = new paragraph.<br>
+        Filled in from your settings:
+        {% for k, v in variables.items %}<code title="{{ v }}">{{ "{" }}{{ k }}{{ "}" }}</code>{% if not forloop.last %} {% endif %}{% endfor %}
+      </div>
+    </div></div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-google me-1 text-primary"></i> Search result</div>
+      <div class="card-body row g-2">
+        {% include "storefront/admin/_f.html" with f=form.meta_title %}
+        {% include "storefront/admin/_f.html" with f=form.meta_description %}
+        {% include "storefront/admin/_f.html" with f=form.noindex %}
+      </div>
+    </div>
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-eye me-1 text-primary"></i> Visibility</div>
+      <div class="card-body row g-2">
+        {% include "storefront/admin/_f.html" with f=form.is_published col="col-sm-6" %}
+        {% include "storefront/admin/_f.html" with f=form.show_in_footer col="col-sm-6" %}
+        {% include "storefront/admin/_f.html" with f=form.sort_order col="col-sm-6" %}
+      </div>
+    </div>
+    {% if "manage_marketing" in admin_perms %}
+    <div class="d-flex gap-2">
+      <button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Save page</button>
+      {% if page.pk and not page.is_builtin %}
+      <button class="btn btn-outline-danger" form="szDelPage" onclick="return confirm('Delete this page?')"><i class="bi bi-trash"></i></button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+</form>
+{% if page.pk and not page.is_builtin %}<form method="post" id="szDelPage" action="{% url 'storefront_page_delete' page.pk %}">{% csrf_token %}</form>{% endif %}
+
+<div class="card mt-3">
+  <div class="card-header"><i class="bi bi-file-earmark-text me-1 text-primary"></i> Preview <span class="small text-muted">(as last saved / submitted)</span></div>
+  <div class="card-body" style="max-width:860px;line-height:1.7">{{ preview|safe }}</div>
+</div>
+{% endblock %}

@@ -139,14 +139,34 @@ class AddressSerializer(serializers.ModelSerializer):
             "is_default",
         ]
 
+    # Shared rules (adminpanel/validation.py): the courier needs a reachable Pakistani mobile number
     def validate_phone(self, value):
-        if not value.isdigit():
-            raise serializers.ValidationError("Phone number must contain only digits.")
-        if len(value) < 10:
-            raise serializers.ValidationError("Phone number is too short.")
-        return value
+        from adminpanel import validation
+        return validation.pk_mobile(value)
+
+    def validate_full_name(self, value):
+        from adminpanel import validation
+        return validation.person_name(value, "Full name")
+
+    def validate_street_address(self, value):
+        from adminpanel import validation
+        return validation.text(value, "Address", min_len=5, max_len=255, max_links=0, single_line=True)
+
+    def validate_city(self, value):
+        from adminpanel import validation
+        return validation.city(value)
+
+    def validate_state(self, value):
+        from adminpanel import validation
+        return validation.text(value, "Province", max_len=100, max_links=0, required=False, single_line=True)
+
+    def validate_postal_code(self, value):
+        from adminpanel import validation
+        return validation.postal_code(value, required=True)
 
     def validate(self, data):
+        if self.partial:          # editing: only the fields that were sent
+            return data
         required_fields = [
             "full_name",
             "phone",
@@ -154,9 +174,9 @@ class AddressSerializer(serializers.ModelSerializer):
             "city",
             "postal_code",
         ]
-        for field in required_fields:
-            if not data.get(field):
-                raise serializers.ValidationError({field: "This field is required."})
+        errors = {f: "This field is required." for f in required_fields if not data.get(f)}
+        if errors:
+            raise serializers.ValidationError(errors)
         return data
 
 from django.db.models import Prefetch, Q
@@ -706,6 +726,10 @@ class ProductReviewSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductReview
         fields = ["id", "product", "rating", "comment"]
+
+    def validate_comment(self, value):
+        from adminpanel import validation
+        return validation.text(value, "Review", min_len=10, max_len=2000, max_links=1)
 
     def validate(self, attrs):
         user = self.context["request"].user

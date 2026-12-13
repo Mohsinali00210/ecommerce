@@ -9,12 +9,22 @@ from django.views.decorators.http import require_GET
 from . import seo
 from .models import SeoSettings
 
-ROBOTS_DISALLOW = ["/Adminpanel/", "/admin/", "/accounts/", "/api/", "/api/v1/", "/chat/", "/couriers/",
-                   "/payments/", "/order/view/", "/MyCart/", "/CheckoutPage/", "/Orders/", "/orderdetail/",
-                   "/Wishlist/", "/user-profile/", "/edit-profile/", "/change-password/", "/user-wallet/",
-                   "/user-address/", "/notifications/", "/all-notifications/", "/contact/history/",
-                   "/contact/ticket/", "/wallet/", "/header-counts/", "/*?*sort=", "/*?*min_price=",
-                   "/*?*max_price="]
+ROBOTS_DISALLOW = [
+    # admin, accounts, APIs and back-office
+    "/Adminpanel/", "/admin/", "/accounts/", "/api/", "/chat/", "/couriers/", "/payments/", "/a/", "/meta/",
+    # customer-only pages
+    "/order/view/", "/MyCart/", "/CheckoutPage/", "/Orders/", "/orderdetail/", "/Wishlist/", "/wish-to-buy/",
+    "/user-profile/", "/edit-profile/", "/change-password/", "/user-wallet/", "/user-address/", "/address-",
+    "/notifications/", "/all-notifications/", "/mark-", "/contact/history/", "/contact/ticket/", "/wallet/",
+    "/transactions/", "/header-counts/", "/review/submit/", "/question/submit/",
+    # old duplicate shop pages (/web, /webProduct/1/) and pop-up fragments
+    "/web", "/product/*/quick-view/",
+    # internal search results and sort / price / option filter combinations (endless duplicates)
+    "/*?q=", "/*&q=", "/*?*sort=", "/*?*min_price=", "/*?*max_price=", "/*?*opt_",
+]
+# Data the pages load with JavaScript: Google must fetch it to see the header menu as visitors do.
+ROBOTS_ALLOW = ["/webget_cat/", "/api/topbar/"]
+# Never blocked: /static/ and /media/ (Google needs CSS, JS and images to render the pages).
 
 
 @require_GET
@@ -24,6 +34,7 @@ def robots_txt(request):
     if s.hide_from_search_engines:
         lines.append("Disallow: /")
     else:
+        lines += [f"Allow: {p}" for p in ROBOTS_ALLOW]
         lines += [f"Disallow: {p}" for p in ROBOTS_DISALLOW]
         lines.append("Allow: /")
     if s.robots_extra.strip():
@@ -32,23 +43,68 @@ def robots_txt(request):
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
 
 
+def _cached_xml(key, build):
+    """XML built once per sitemap version (storefront.sitemaps.bust() makes the next request rebuild it)."""
+    from django.core.cache import cache
+
+    from . import sitemaps
+    full_key = f"sitemap:{sitemaps.version()}:{key}"
+    xml = cache.get(full_key)
+    if xml is None:
+        xml = build()
+        if xml is not None:
+            cache.set(full_key, xml, sitemaps.CACHE_SECONDS)
+    return xml
+
+
 @require_GET
 def sitemap_index(request):
-    """Sitemap index that always lists SITE_URL links (Django's own uses the request host)."""
+    """Sitemap index that always lists SITE_URL links (Django's own uses the request host).
+    Every section is split into files of 5,000 addresses (?p=2, ?p=3...) as the catalogue grows."""
     from django.urls import reverse
 
     from .sitemaps import SITEMAPS
-    parts = []
-    for section, cls in SITEMAPS.items():
-        sm = cls()
-        loc = seo.site_url() + reverse("storefront_sitemap_section", kwargs={"section": section})
-        pages = max(sm.paginator.num_pages, 1)
-        for page in range(1, pages + 1):
-            url = loc if page == 1 else f"{loc}?p={page}"
-            parts.append(f"<sitemap><loc>{escape(url)}</loc></sitemap>")
-    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-           '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(parts) + "</sitemapindex>")
-    return HttpResponse(xml, content_type="application/xml; charset=utf-8")
+
+    def build():
+        parts = []
+        for section, cls in SITEMAPS.items():
+            sm = cls()
+            loc = seo.site_url() + reverse("storefront_sitemap_section", kwargs={"section": section})
+            pages = max(sm.paginator.num_pages, 1)
+            for page in range(1, pages + 1):
+                url = loc if page == 1 else f"{loc}?p={page}"
+                parts.append(f"<sitemap><loc>{escape(url)}</loc></sitemap>")
+        return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(parts)
+                + "</sitemapindex>")
+    resp = HttpResponse(_cached_xml("index", build), content_type="application/xml; charset=utf-8")
+    resp["X-Robots-Tag"] = "noindex, noodp, noarchive"    # the file itself is not a search result
+    return resp
+
+
+@require_GET
+def sitemap_section(request, section):
+    """One sitemap file (pages, products with their photos, categories, brands, blog)."""
+    from django.contrib.sitemaps import views as sitemap_views
+
+    from .sitemaps import SITEMAPS
+    if section not in SITEMAPS:
+        raise Http404
+    page = request.GET.get("p", "1")
+    if not page.isdigit():
+        raise Http404
+
+    def build():
+        resp = sitemap_views.sitemap(request, sitemaps=SITEMAPS, section=section,
+                                     template_name="storefront/sitemap.xml")
+        resp.render()
+        return resp.content.decode("utf-8") if resp.status_code == 200 else None
+    xml = _cached_xml(f"{section}:{page}", build)
+    if xml is None:
+        raise Http404
+    resp = HttpResponse(xml, content_type="application/xml; charset=utf-8")
+    resp["X-Robots-Tag"] = "noindex, noodp, noarchive"
+    return resp
 
 
 @require_GET
@@ -108,7 +164,9 @@ def google_merchant_feed(request):
            '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>'
            f"{_tag('title', s.site_name)}{_tag('link', seo.site_url() + '/')}"
            f"{_tag('description', s.default_description)}" + "".join(items) + "</channel></rss>")
-    return HttpResponse(xml, content_type="application/xml; charset=utf-8")
+    resp = HttpResponse(xml, content_type="application/xml; charset=utf-8")
+    resp["X-Robots-Tag"] = "noindex, noodp, noarchive"
+    return resp
 
 
 def meta_pending_events(request):
@@ -139,4 +197,51 @@ def privacy_policy(request):
         "google_on": bool(s.merchant_feed_enabled or s.merchant_api_enabled or s.google_analytics_id),
         "analytics_ga": bool(s.google_analytics_id),
         "version": getattr(dj, "TERMS_VERSION", ""),
+        "consent_on": s.cookie_banner_enabled, "consent_mode": s.cookie_consent_mode,
     })
+
+
+def store_page(request, slug):
+    """About, Terms & Conditions, Shipping policy, Return policy and other pages from Admin > Store pages."""
+    from django.shortcuts import get_object_or_404, render
+
+    from . import pages
+    from .models import StorePage
+    page = get_object_or_404(StorePage, slug=slug, is_published=True)
+    # One address per page: /pages/about-us/ -> /about-us/
+    if page.get_absolute_url() != request.path:
+        from django.shortcuts import redirect
+        return redirect(page.get_absolute_url(), permanent=True)
+    others = [(t, u) for t, u in StorePage.footer_pages() if u != request.path]
+    return render(request, "storefront/page.html", {
+        "page": page, "page_html": pages.render(pages.fill(page.body)),
+        "page_description": pages.fill(page.meta_description), "other_pages": others,
+    })
+
+
+NOT_FOUND_CATEGORIES_KEY = "seo_404_categories_v1"
+
+
+def not_found_page(request):
+    """Shop-styled 404 (search box + main categories) for storefront visitors. Returns None when the plain
+    error page should be used instead (bot probes for .php / wp-admin, or anything going wrong here)."""
+    from django.core.cache import cache
+    from django.template.loader import render_to_string
+
+    from .redirects import JUNK
+    if JUNK.search(request.path):
+        return None
+    try:
+        cats = cache.get(NOT_FOUND_CATEGORIES_KEY)
+        if cats is None:
+            cats = [(c.name, c.get_absolute_url())
+                    for c in seo.public_categories().filter(parent__isnull=True).exclude(slug="").order_by("name")[:12]]
+            cache.set(NOT_FOUND_CATEGORIES_KEY, cats, 600)
+        html = render_to_string("storefront/404.html", {
+            "seo_noindex": True, "title": "Page not found", "nf_categories": cats,
+            "reference": getattr(request, "request_id", "")}, request=request)
+    except Exception:
+        import logging
+        logging.getLogger("storefront").exception("404 page failed for %s", request.path)
+        return None
+    return HttpResponse(html, status=404)

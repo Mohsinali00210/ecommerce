@@ -454,21 +454,21 @@ class UserPanelSecurityTests(Base):
     def test_contact_rejects_dangerous_attachment(self):
         c = self.cust_client()
         evil = SimpleUploadedFile("x.svg", b"<svg onload=alert(1)>", content_type="image/svg+xml")
-        r = c.post(reverse("home:Contact"), {"name": "a", "email": "a@x.com", "support_type": "other",
-                                             "subject": "s", "message": "m", "attachment": evil})
+        r = c.post(reverse("home:Contact"), {"name": "Ali Khan", "email": "a@x.com", "support_type": "other",
+                                             "subject": "Order help", "message": "Where is my parcel, please?", "attachment": evil})
         self.assertFalse(SupportTicket.objects.exists())
         ok = SimpleUploadedFile("x.png", png_bytes(), content_type="image/png")
-        c.post(reverse("home:Contact"), {"name": "a", "email": "a@x.com", "support_type": "other",
-                                         "subject": "s", "message": "m", "attachment": ok})
+        c.post(reverse("home:Contact"), {"name": "Ali Khan", "email": "a@x.com", "support_type": "other",
+                                         "subject": "Order help", "message": "Where is my parcel, please?", "attachment": ok})
         self.assertTrue(SupportTicket.objects.exists())
 
     def test_contact_rate_limited(self):
         c = Client()
         for i in range(5):
-            c.post(reverse("home:Contact"), {"name": "a", "email": "a@x.com", "support_type": "other",
-                                             "subject": "s", "message": "m"})
-        r = c.post(reverse("home:Contact"), {"name": "a", "email": "a@x.com", "support_type": "other",
-                                             "subject": "s", "message": "m"})
+            c.post(reverse("home:Contact"), {"name": "Ali Khan", "email": "a@x.com", "support_type": "other",
+                                             "subject": "Order help", "message": "Where is my parcel, please?"})
+        r = c.post(reverse("home:Contact"), {"name": "Ali Khan", "email": "a@x.com", "support_type": "other",
+                                             "subject": "Order help", "message": "Where is my parcel, please?"})
         self.assertEqual(r.status_code, 429)
 
     def test_avatar_must_be_an_image(self):

@@ -175,11 +175,12 @@ function getBrands(el = "brandsBody") {
     .then(res => res.json())
     .then(data => {
         let innerHtml = ""; // Initialize as empty string
-        
+        window.brandsById = {};
         data.forEach(function(item) {
+                window.brandsById[item.id] = item;
            
                 innerHtml += ` <tr>
-                                    <td>${item.name}</td>
+                                    <td>${Admin.esc(item.name)}</td>
                                     <td>${item.categories}</td>
                                     <td>
                                         <img src="${item.logo}" style="width: 48px;"" class="img-fluid">
@@ -187,11 +188,12 @@ function getBrands(el = "brandsBody") {
                                     <td><span class="badge bg-secondary">${item.is_active?'Active':'In Active'}</span></td>
                                     <td>
                                         <button class="btn btn-outline-secondary btn-sm"data-id="${item.id}" 
-                                                onclick=';clearBrandModal();fillBrandModal(${JSON.stringify(item)})'
+                                                onclick="clearBrandModal();fillBrandModal(window.brandsById[${Number(item.id)}])"
                                                 data-bs-toggle="modal"
                                                 data-bs-target="#brandModal">
                                             <i class="bi bi-pencil"></i>
                                         </button>
+                                        <a class="btn btn-outline-primary btn-sm" href="{% url 'storefront_seo_bulk' 'brand' %}${Number(item.id)}/" title="SEO: title, description, keywords, social sharing">SEO</a>
                                         <button class="btn btn-outline-danger btn-sm" type="button" title="Delete brand"
                                                 data-delete-brand="${item.id}" data-name="${Admin.esc(item.name)}">
                                             <i class="bi bi-trash"></i>
@@ -218,7 +220,7 @@ function getBrands(el = "brandsBody") {
     },
     body: JSON.stringify({
         email: "mohsinali@gmail.com",
-        password: "Today@123"
+        password: "REMOVED"
     })
     })
     .then(res => res.json())

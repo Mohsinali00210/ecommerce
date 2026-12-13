@@ -5,6 +5,8 @@ from django.conf import settings
 from django.db import models
 from django.utils.text import slugify
 
+from products.seo_fields import SeoExtra
+
 # Assumes BaseAuditModel (created_at/updated_at) and Tag already exist in this app,
 # as used elsewhere in the project.
 
@@ -46,7 +48,7 @@ class BlogCategory(BaseAuditModel):
         verbose_name_plural = "Blog Categories"
 
 
-class BlogPost(BaseAuditModel):
+class BlogPost(SeoExtra, BaseAuditModel):
     STATUS_CHOICES = [
         ("draft", "Draft"),
         ("published", "Published"),
@@ -73,10 +75,15 @@ class BlogPost(BaseAuditModel):
 
     meta_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
+    focus_keyword = models.CharField(max_length=120, blank=True)
+    image_alt = models.CharField("Image alt text", max_length=255, blank=True)
 
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = slugify(self.title)
+        if self.status == "published" and not self.published_at:
+            from django.utils import timezone
+            self.published_at = timezone.now()        # Article schema + the date shown on the post
         super().save(*args, **kwargs)
 
     def __str__(self):

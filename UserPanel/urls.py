@@ -43,6 +43,7 @@ urlpatterns = [
         path("review/submit/", views.submit_review, name="SubmitReview"),
         path('question/submit/', views.submit_question, name='SubmitQuestion'),
         path("track-order/", views.TrackOrderPageView.as_view(), name="track-order"),
+        path("api/track-order/verify/", views.TrackOrderVerifyAPIView.as_view(), name="track-order-verify"),
         path("api/track-order/", views.TrackOrderAPIView.as_view(), name="track-order-api"),
         path("api/track-order/<str:number>/", views.TrackOrderAPIView.as_view(), name="track-order-api-detail"),
              path("api/topbar/", views.topbar_items, name="topbar-items"),

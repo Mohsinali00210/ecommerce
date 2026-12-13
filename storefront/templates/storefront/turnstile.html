@@ -1,0 +1,9 @@
+{% load static %}{# Spam protection for one form: hidden trap field + Cloudflare Turnstile (when switched on for it) #}
+<div aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden">
+  <label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off" value=""></label>
+</div>
+<input type="hidden" name="sz_t" value="{{ form_time }}">
+{% if on %}
+<div class="sz-turnstile my-2" data-sitekey="{{ site_key }}" data-action="{{ form_key }}"{% if endpoint %} data-endpoint="{{ endpoint }}"{% endif %}></div>
+{% if first %}<script src="{% static 'js/sz-turnstile.js' %}?v=1" defer></script>{% endif %}
+{% endif %}

@@ -1,15 +1,12 @@
 {% extends "base2.html" %}
 {% block body_class %}theme-support{% endblock %}
-{% load static %}
+{% load static storefront_tags storefront_tags %}
 {% block content %}
 
   <!-- ============ PAGE HEADER ============ -->
   <section class="py-4 border-bottom" style="border-color:var(--border) !important;">
     <div class="container-xl">
-      <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small">
-        <li class="breadcrumb-item"><a href="{% url 'home:home' %}">Home</a></li>
-        <li class="breadcrumb-item active">Contact / Support</li>
-      </ol></nav>
+      {% breadcrumbs %}
       <h1 class="font-display mb-0 sz-title"><span class="sz-title-ico"><i class="bi bi-headset"></i></span><span>Get in Touch</span></h1>
       <p class="text-muted-custom mb-0 mt-1">Questions about an order, a product, or anything else — we're here to help.</p>
     </div>
@@ -100,41 +97,50 @@
               </div>
             {% endif %}
 
-            <form method="POST" enctype="multipart/form-data">
+            <form method="POST" enctype="multipart/form-data" novalidate>
               {% csrf_token %}
 
               <div class="row g-3">
                 <div class="col-md-6">
                   <label for="contactName" class="form-label fw-semibold">Your Name</label>
-                  <input type="text" class="form-control" id="contactName" name="name" value="{{ data.name }}" required>
+                  <input type="text" class="form-control{% if errors.name %} is-invalid{% endif %}" id="contactName" name="name" value="{{ data.name|default:'' }}" required minlength="2" maxlength="100" autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="errName"{% endif %}>
+                  {% if errors.name %}<div class="invalid-feedback" id="errName">{{ errors.name }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
                   <label for="contactEmail" class="form-label fw-semibold">Email Address</label>
-                  <input type="email" class="form-control" id="contactEmail" name="email" value="{{ data.email }}" required>
+                  <input type="email" class="form-control{% if errors.email %} is-invalid{% endif %}" id="contactEmail" name="email" value="{{ data.email|default:'' }}" required maxlength="254" autocomplete="email"{% if errors.email %} aria-invalid="true" aria-describedby="errEmail"{% endif %}>
+                  {% if errors.email %}<div class="invalid-feedback" id="errEmail">{{ errors.email }}</div>{% endif %}
                 </div>
-
-                <select class="form-select" id="supportType" name="support_type">
-                  {% for value, label in support_choices %}
-                    <option value="{{ value }}" {% if data.support_type == value %}selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select>
+                <div class="col-md-6">
+                  <label for="supportType" class="form-label fw-semibold">Topic</label>
+                  <select class="form-select{% if errors.support_type %} is-invalid{% endif %}" id="supportType" name="support_type">
+                    {% for value, label in support_choices %}
+                      <option value="{{ value }}" {% if data.support_type == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  {% if errors.support_type %}<div class="invalid-feedback">{{ errors.support_type }}</div>{% endif %}
+                </div>
                 <div class="col-md-6">
                   <label for="contactSubject" class="form-label fw-semibold">Subject</label>
-                  <input type="text" class="form-control" id="contactSubject" name="subject" value="{{ data.subject }}" required>
+                  <input type="text" class="form-control{% if errors.subject %} is-invalid{% endif %}" id="contactSubject" name="subject" value="{{ data.subject|default:'' }}" required minlength="3" maxlength="200"{% if errors.subject %} aria-invalid="true" aria-describedby="errSubject"{% endif %}>
+                  {% if errors.subject %}<div class="invalid-feedback" id="errSubject">{{ errors.subject }}</div>{% endif %}
                 </div>
 
                 <div class="col-12">
                   <label for="contactMessage" class="form-label fw-semibold">Message</label>
-                  <textarea class="form-control" id="contactMessage" name="message" rows="5" required>{{ data.message }}</textarea>
+                  <textarea class="form-control{% if errors.message %} is-invalid{% endif %}" id="contactMessage" name="message" rows="5" required minlength="10" maxlength="5000"{% if errors.message %} aria-invalid="true" aria-describedby="errMessage"{% endif %}>{{ data.message|default:'' }}</textarea>
+                  {% if errors.message %}<div class="invalid-feedback" id="errMessage">{{ errors.message }}</div>{% endif %}
                 </div>
 
                 <div class="col-12">
                   <label for="contactAttachment" class="form-label fw-semibold">Attachment (optional)</label>
-                  <input type="file" class="form-control" id="contactAttachment" name="attachment" accept="image/*,application/pdf">
+                  <input type="file" class="form-control{% if errors.attachment %} is-invalid{% endif %}" id="contactAttachment" name="attachment" accept="image/*,application/pdf">
+                  {% if errors.attachment %}<div class="invalid-feedback">{{ errors.attachment }}</div>{% endif %}
                   <div class="small text-muted-custom mt-1">Screenshot of an issue, order proof, etc.</div>
                 </div>
               </div>
 
+              {% turnstile "contact" %}
               <button type="submit" class="btn btn-brass px-4 mt-4">
                 <i class="bi bi-send me-1"></i> Send Message
               </button>
@@ -149,7 +155,7 @@
 
   <div class="floating-stack">
     <button class="fab fab-top" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
-    <a href="https://wa.me/10000000000" target="_blank" class="fab fab-whatsapp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+    {% include "storefront/whatsapp_fab.html" %}
   </div>
 
   <script src="{% static 'assets/js/app.js' %}"></script>

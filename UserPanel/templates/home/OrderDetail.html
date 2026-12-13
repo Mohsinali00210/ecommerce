@@ -371,7 +371,7 @@
 
   <div class="floating-stack">
     <button class="fab fab-top" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
-    <a href="https://wa.me/10000000000" target="_blank" class="fab fab-whatsapp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+    {% include "storefront/whatsapp_fab.html" %}
   </div>
 
   <script src="{% static 'assets/js/app.js' %}"></script>
@@ -400,6 +400,7 @@
       return cookieValue;
     }
     const csrftoken = getCookie("csrftoken"); {% endcomment %}
+    const csrftoken = "{{ csrf_token }}";   // order requests use the sign-in session + CSRF token
 
     function toggleRequestFields() {
       const requestTypeEl = document.getElementById("requestType");
@@ -416,7 +417,6 @@
       fetch(url, {
         method: "GET",
         headers: {
-          "Authorization": `Bearer ${localStorage.getItem("access_token")}`,
           "X-Requested-With": "XMLHttpRequest"
         }
       })
@@ -528,7 +528,7 @@
       const cancelReturnUrl = "{% url 'order-request' %}";
       fetch(cancelReturnUrl, {
         method: "POST",
-        headers: { "X-CSRFToken": csrftoken, "Authorization": `Bearer ${localStorage.getItem("access_token")}` },
+        headers: { "X-CSRFToken": csrftoken },
         body: formData
       })
         .then(res => res.json())

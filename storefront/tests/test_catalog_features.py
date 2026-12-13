@@ -54,7 +54,9 @@ class SlugTests(Base):
         r = self.client.get(f"/search-products/?category={cat.pk}")
         self.assertEqual((r.status_code, r["Location"]), (301, "/category/kurtas/"))
         # filter checkboxes post slugs, never ids
-        r = self.client.get("/search-products/", {"category": "short-kurtas"})
+        # (a single category now 301s to its clean URL: /category/short-kurtas/)
+        r = self.client.get("/search-products/", {"category": "short-kurtas"}, follow=True)
+        self.assertEqual(r.redirect_chain, [("/category/short-kurtas/", 301)])
         self.assertContains(r, 'value="short-kurtas"')
         self.assertContains(r, "Lawn Suit")
         # menu API returns the slug URL
@@ -176,7 +178,7 @@ class SoftDeleteTests(Base):
             obj.refresh_from_db()
             self.assertEqual((obj.is_deleted, obj.is_active), (True, False))
         # gone from the shop, search, lists
-        self.assertEqual(self.client.get("/product/lawn-suit/").status_code, 404)
+        self.assertEqual(self.client.get("/product/lawn-suit/").status_code, 410)    # "gone" (SEO phase 2)
         self.assertNotContains(self.client.get("/search-products/"), "Lawn Suit")
         self.assertEqual(self.client.get("/category/kurtas/").status_code, 404)
         self.assertNotContains(self.admin.get(reverse("products")), "Lawn Suit")

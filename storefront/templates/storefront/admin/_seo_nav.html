@@ -1,0 +1,9 @@
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item"><a class="nav-link {% if tab == 'dashboard' %}active{% endif %}" href="{% url 'storefront_seo_dashboard' %}">Dashboard</a></li>
+  <li class="nav-item"><a class="nav-link {% if tab == 'settings' %}active{% endif %}" href="{% url 'storefront_seo' %}">Settings</a></li>
+  <li class="nav-item"><a class="nav-link {% if tab == 'bulk' %}active{% endif %}" href="{% url 'storefront_seo_bulk' 'product' %}">SEO editor</a></li>
+  <li class="nav-item"><a class="nav-link {% if tab == 'keywords' %}active{% endif %}" href="{% url 'storefront_seo_keywords' %}">Keyword map</a></li>
+  <li class="nav-item"><a class="nav-link {% if tab == 'redirects' %}active{% endif %}" href="{% url 'storefront_seo_redirects' %}">Redirects &amp; 404s</a></li>
+  <li class="nav-item"><a class="nav-link {% if tab == 'links' %}active{% endif %}" href="{% url 'storefront_seo_links' %}">Broken links</a></li>
+  <li class="nav-item"><a class="nav-link" href="{% url 'storefront_pages' %}">Store pages</a></li>
+</ul>

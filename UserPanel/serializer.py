@@ -112,11 +112,28 @@ class TrackOrderSerializer(serializers.ModelSerializer):
             ],
         }
 
+    # Fields everyone with the order number may see (status, timeline, courier scans, dates).
+    LIMITED_FIELDS = ("order_number", "tracking_number", "status", "status_label", "placed_at", "delivered_at",
+                      "timeline", "courier")
+
+    def to_representation(self, obj):
+        """access "full": the owner (signed in to the account, or the guest's own browser / verified
+        phone). "limited": anyone else - status and delivery progress only, no items, prices,
+        payment, name or address."""
+        data = super().to_representation(obj)
+        access = self.context.get("access", "limited")
+        if access != "full":
+            data = {k: data.get(k) for k in self.LIMITED_FIELDS}
+            data["items_count"] = sum(i.quantity for i in obj.items.all())
+            a = obj.shipping_address
+            data["ship_city"] = getattr(a, "city", "") or ""
+        data["access"] = access
+        data["owner_type"] = "guest" if obj.user_id is None else "account"
+        return data
+
     def get_shipping_address(self, obj):
-        """Only the order's owner gets the address; anonymous lookups never see it."""
-        request = self.context.get("request")
-        user = getattr(request, "user", None)
-        if not (user and user.is_authenticated and obj.user_id == user.id):
+        """Only the owner (full access) gets the address."""
+        if self.context.get("access") != "full":
             return None
         a = obj.shipping_address
         if not a:

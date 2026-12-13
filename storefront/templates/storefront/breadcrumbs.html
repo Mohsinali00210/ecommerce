@@ -1,0 +1,3 @@
+{% if items|length > 1 %}<nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small {{ css }}">
+  {% for name, url in items %}{% if forloop.last %}<li class="breadcrumb-item active" aria-current="page">{{ name|truncatechars:70 }}</li>{% else %}<li class="breadcrumb-item"><a href="{{ url }}">{{ name }}</a></li>{% endif %}{% endfor %}
+</ol></nav>{% endif %}

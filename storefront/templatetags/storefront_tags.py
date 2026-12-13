@@ -22,6 +22,125 @@ def seo_head(context):
     return {"meta": meta}
 
 
+@register.filter
+def rich_text(value):
+    """Admin-written plain text -> safe HTML (## headings, - lists, **bold**, [links](/category/...)).
+    Plain text without any of that shows exactly like |linebreaks did."""
+    from django.utils.safestring import mark_safe
+
+    from storefront import pages
+    return mark_safe(pages.render(value or ""))
+
+
+def whatsapp_number(phone):
+    """'+92 300 1234567' / '0300-1234567' -> '923001234567' (wa.me format); '' when not a usable number."""
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("03") and len(digits) == 11:
+        digits = "92" + digits[1:]
+    return digits if 10 <= len(digits) <= 15 else ""
+
+
+@register.simple_tag
+def whatsapp_url():
+    """wa.me link for the shop phone in Marketing > SEO > Business details ('' when none is set)."""
+    from storefront.models import SeoSettings
+    n = whatsapp_number(SeoSettings.get().phone)
+    return f"https://wa.me/{n}" if n else ""
+
+
+@register.inclusion_tag("storefront/breadcrumbs.html", takes_context=True)
+def breadcrumbs(context, css=""):
+    """Visible breadcrumb trail; the same list as the BreadcrumbList schema in the page head."""
+    from storefront.seo import breadcrumb_items
+    try:
+        items = breadcrumb_items(context)
+    except Exception:
+        items = []
+    return {"items": items, "css": css}
+
+
+@register.inclusion_tag("storefront/turnstile.html", takes_context=True)
+def turnstile(context, form_key, endpoint=""):
+    """Spam protection inside a form: hidden trap field + Cloudflare Turnstile widget when switched on.
+    `endpoint`: URL the form sends with fetch()/AJAX - its token goes in the X-Turnstile-Token header."""
+    from adminpanel import spam
+    from adminpanel.models import StoreSettings
+    s = StoreSettings.get()
+    on = s.turnstile_on_for(form_key)
+    first = False
+    if on:
+        request = context.get("request")
+        holder = request if request is not None else context
+        first = not getattr(holder, "_sz_turnstile_loaded", False)
+        try:
+            setattr(holder, "_sz_turnstile_loaded", True)
+        except Exception:
+            first = True
+    return {"on": on, "first": first, "site_key": s.turnstile_site_key, "form_key": form_key,
+            "endpoint": endpoint, "form_time": spam.form_time_token()}
+
+
+def _short_count(n):
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}".rstrip("0").rstrip(".") + "M"
+    if n >= 10_000:
+        return f"{n // 1000}k"
+    if n >= 1000:
+        return f"{n / 1000:.1f}".rstrip("0").rstrip(".") + "k"
+    return str(n)
+
+
+@register.simple_tag
+def sold_text(product):
+    """'1.2k sold' when Store settings allow it, else ''. Product.sold is recalculated from
+    confirmed orders (products/sold.py)."""
+    from adminpanel.models import StoreSettings
+    try:
+        s = StoreSettings.get()
+        n = int(getattr(product, "sold", 0) or 0)
+    except Exception:
+        return ""
+    if not s.show_sold_count or n <= 0 or n < max(1, s.sold_count_min):
+        return ""
+    return f"{_short_count(n)} sold"
+
+
+@register.inclusion_tag("storefront/cookie_banner.html", takes_context=True)
+def cookie_banner(context):
+    from storefront import consent
+    request = context.get("request")
+    s = consent.banner_settings()
+    return {"on": s["enabled"], "mode": s["mode"], "text": s["text"], "choice": consent.choice(request),
+            "cookie": consent.COOKIE, "max_age": consent.MAX_AGE}
+
+
+@register.inclusion_tag("storefront/share_buttons.html", takes_context=True)
+def share_buttons(context, product=None, title=""):
+    """Share menu (WhatsApp, Facebook, Instagram/TikTok via the phone's share sheet, copy link...).
+    Every shared link carries ?sh=<id> so visits, carts and orders from it are counted."""
+    from storefront import seo
+    request = context.get("request")
+    url = ""
+    if product is not None:
+        try:
+            url = seo.product_url(product)
+        except Exception:
+            url = ""
+    if not url and request is not None:
+        url = seo.absolute(request.path)
+    image = ""
+    if product is not None:
+        try:
+            imgs = seo.product_images(product, limit=1)
+            image = imgs[0] if imgs else ""
+        except Exception:
+            image = ""
+    return {"url": url, "title": title or (getattr(product, "name", "") if product is not None else ""),
+            "product_id": getattr(product, "pk", "") if product is not None else "", "image": image}
+
+
 @register.inclusion_tag("storefront/home_features.html")
 def home_features():
     rules = shipping.rules()
@@ -86,7 +205,8 @@ def meta_pixel(context):
         show = pixel or ga4
         mode = "now" if show else None
         page_id = "pv-" + ((getattr(request, "analytics", None) or {}).get("pv_token") or meta.uuid.uuid4().hex)
-        if capi:  # PageView from the server too, same id as the browser's -> deduplicated
+        from storefront import consent as _consent
+        if capi and _consent.allowed(request, "marketing"):  # server PageView, same id as the browser's
             meta._send_later(meta.build_event("PageView", request, {}, event_id=page_id))
         product = context.get("product")
         if name == "Product_Details" and product is not None:
@@ -114,9 +234,60 @@ def meta_pixel(context):
         user = getattr(request, "user", None)
         if getattr(user, "is_authenticated", False):
             adv = {"em": meta._h(user.email), "external_id": meta._h(str(user.pk))}
+        from storefront import consent
         return {"on": True, "pixel": pixel, "ga4": ga4, "pixel_id": s.meta_pixel_id, "events": events,
-                "advanced": {k: v for k, v in adv.items() if v}, "page_event_id": page_id}
+                "advanced": {k: v for k, v in adv.items() if v}, "page_event_id": page_id,
+                "marketing_ok": consent.allowed(request, "marketing")}
     except Exception:
         from accounts.error_logging import log_error
         log_error(request, message="Meta Pixel tag failed", severity="WARNING")
         return out
+
+
+@register.simple_tag
+def store_pages_links():
+    """[(title, url)] of published store pages for the footer (cached)."""
+    try:
+        from storefront.models import StorePage
+        return StorePage.footer_pages()
+    except Exception:
+        return []
+
+
+# ---------------------------------------------------------------------------
+# Optimised images (products.images): WebP copies, srcset, width/height, lazy loading
+# ---------------------------------------------------------------------------
+def _image_name(field):
+    return getattr(field, "name", "") or ""
+
+
+@register.simple_tag
+def img_src(field, width=800):
+    """URL of the WebP copy for this width (the original until the copies exist). Empty for no image."""
+    if not _image_name(field):
+        return ""
+    from products import images
+    return images.url_for(field, int(width))
+
+
+@register.simple_tag
+def img_attrs(field, sizes="100vw", loading="lazy", priority=False, srcset=True):
+    """srcset / sizes / width / height / loading / decoding attributes for an <img>.
+    Use with img_src:  <img src="{% img_src f 800 %}" {% img_attrs f sizes="(max-width:576px) 50vw, 25vw" %} alt="...">
+    priority=True for the main (LCP) image: fetchpriority="high" and no lazy loading."""
+    from django.utils.html import format_html, format_html_join
+
+    from products import images
+    name = _image_name(field)
+    attrs = []
+    data = images.info(name) if name else {}
+    if srcset and data.get("widths"):
+        attrs += [("srcset", images.srcset(field)), ("sizes", sizes)]
+    if data.get("w") and data.get("h"):
+        attrs += [("width", data["w"]), ("height", data["h"])]      # reserves the space: no layout shift
+    if priority:
+        attrs.append(("fetchpriority", "high"))
+    elif loading:
+        attrs.append(("loading", loading))
+    attrs.append(("decoding", "async"))
+    return format_html_join(" ", '{}="{}"', attrs) if attrs else format_html("")

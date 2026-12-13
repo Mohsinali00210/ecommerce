@@ -18,7 +18,7 @@ from payments.validators import validate_image
 
 from . import seo
 from .indexing import IndexingError, google_submit, indexnow_submit, test_google_credentials
-from .models import HomeFeature, IndexingLog, MerchantProduct, SeoSettings
+from .models import HomeFeature, IndexingLog, MerchantProduct, SeoSettings, StorePage
 from .sitemaps import BUILTIN_PAGES, page_entries
 
 ICON_CHOICES = ["bi-truck", "bi-cash-coin", "bi-arrow-repeat", "bi-shield-check", "bi-shield-lock",
@@ -127,9 +127,11 @@ class SeoForm(forms.ModelForm):
                   "google_site_verification", "bing_site_verification", "google_analytics_id",
                   "hide_from_search_engines", "robots_extra", "sitemap_builtin_pages", "sitemap_extra_pages",
                   "indexnow_enabled", "indexnow_key", "google_indexing_enabled", "google_service_account",
+                  "search_console_property",
                   "merchant_feed_enabled", "merchant_default_brand", "merchant_google_category",
                   "merchant_api_enabled", "merchant_auto_sync", "merchant_account_id", "merchant_data_source_id",
-                  "merchant_feed_label", "merchant_content_language"]
+                  "merchant_feed_label", "merchant_content_language",
+                  "cookie_banner_enabled", "cookie_consent_mode", "cookie_banner_text"]
         widgets = {"social_links": forms.Textarea(attrs={"rows": 3}),
                    "robots_extra": forms.Textarea(attrs={"rows": 2}),
                    "sitemap_extra_pages": forms.Textarea(attrs={
@@ -139,6 +141,7 @@ class SeoForm(forms.ModelForm):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.initial["google_service_account"] = ""
+        self.fields["cookie_consent_mode"].required = False     # not sent = keep the saved choice
         if not self.instance.sitemap_builtin_pages:  # empty = all
             self.initial["sitemap_builtin_pages"] = list(BUILTIN_PAGES)
         _style(self)
@@ -238,6 +241,9 @@ class SeoForm(forms.ModelForm):
 
     def clean_default_share_image(self):
         return self._image("default_share_image")
+
+    def clean_cookie_consent_mode(self):
+        return self.cleaned_data.get("cookie_consent_mode") or self.instance.cookie_consent_mode or "opt_in"
 
     def clean_google_service_account(self):
         raw = (self.cleaned_data.get("google_service_account") or "").strip()
@@ -489,3 +495,65 @@ def meta_settings(request):
         messages.error(request, "Please fix the highlighted fields.")
     return render(request, "storefront/admin/meta.html", {
         "form": form, "s": obj, "logs": MetaEventLog.objects.all()[:30], "has_token": bool(obj.meta_capi_token)})
+
+
+# ---------------------------------------------------------------------------
+# Store pages (About, Terms & Conditions, Shipping, Returns...)
+# ---------------------------------------------------------------------------
+class StorePageForm(forms.ModelForm):
+    class Meta:
+        model = StorePage
+        fields = ["title", "slug", "body", "meta_title", "meta_description", "is_published", "show_in_footer",
+                  "noindex", "sort_order"]
+        widgets = {"body": forms.Textarea(attrs={"rows": 22, "spellcheck": "true"}),
+                   "meta_description": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        _style(self)
+        self.fields["meta_title"].widget.attrs["data-counter"] = "60"
+        self.fields["meta_description"].widget.attrs["data-counter"] = "160"
+        if self.instance.pk and self.instance.is_builtin:
+            self.fields["slug"].disabled = True       # their addresses (/about-us/ ...) are fixed
+            self.fields["slug"].help_text = "Built-in page: the address can't change."
+
+    def clean_slug(self):
+        slug = self.cleaned_data["slug"]
+        if not self.instance.pk and slug in StorePage.FIXED:
+            raise forms.ValidationError("That address is used by a built-in page.")
+        return slug
+
+
+def pages_list(request):
+    return render(request, "storefront/admin/pages.html", {"pages": StorePage.objects.all()})
+
+
+def page_edit(request, pk=None):
+    from . import pages as page_text
+    page = get_object_or_404(StorePage, pk=pk) if pk else StorePage()
+    form = StorePageForm(request.POST or None, instance=page)
+    if request.method == "POST":
+        if form.is_valid():
+            obj = form.save(commit=False)
+            obj.updated_by = request.user
+            obj.save()
+            security_event("store_page_saved", request, severity="INFO", page=obj.slug)
+            messages.success(request, f"“{obj.title}” saved.")
+            return redirect("storefront_page_edit", obj.pk)
+        messages.error(request, "Please fix the highlighted fields.")
+    preview = page_text.render(page_text.fill(form["body"].value() or ""))
+    return render(request, "storefront/admin/page_edit.html", {
+        "form": form, "page": page, "preview": preview, "variables": page_text.variables(),
+        "public_url": page.get_absolute_url() if page.pk else ""})
+
+
+@require_POST
+def page_delete(request, pk):
+    page = get_object_or_404(StorePage, pk=pk)
+    if page.is_builtin:
+        messages.error(request, "Built-in pages can't be deleted. Untick “Published” to hide one.")
+        return redirect("storefront_page_edit", pk)
+    security_event("store_page_deleted", request, severity="WARNING", page=page.slug)
+    page.delete()
+    messages.success(request, "Page deleted.")
+    return redirect("storefront_pages")

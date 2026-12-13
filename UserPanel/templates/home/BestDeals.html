@@ -1,6 +1,6 @@
 {% extends "base2.html" %}
 {% block body_class %}theme-deals{% endblock %}
-{% load static %}
+{% load static storefront_tags %}
 {% block content %}
 
   <!-- ============ HERO ============ -->
@@ -8,6 +8,7 @@
     <div class="container-xl">
       <div class="row align-items-center g-4">
         <div class="col-lg-6">
+          {% breadcrumbs "sz-crumbs-light" %}
           <div class="badge bg-brass text-dark mb-2"><i class="bi bi-lightning-fill me-1"></i>Limited Time</div>
           <h1 class="font-display mb-2">Best Deals</h1>
           <p class="opacity-75 mb-0">Hand-picked discounts across the store &mdash; grab them before they're gone.</p>
@@ -122,7 +123,7 @@
 
   <div class="floating-stack">
     <button class="fab fab-top" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
-    <a href="https://wa.me/10000000000" target="_blank" class="fab fab-whatsapp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+    {% include "storefront/whatsapp_fab.html" %}
   </div>
 
   <script src="{% static 'assets/js/app.js' %}"></script>

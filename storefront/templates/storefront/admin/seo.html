@@ -5,6 +5,7 @@
   <div><h2>SEO &amp; search engines</h2>
     <p>Google Search Console, Bing Webmaster Tools, sitemap, social sharing tags, instant indexing and the Google Merchant feed.</p></div>
 </div>
+{% include "storefront/admin/_seo_nav.html" with tab="settings" %}
 
 <div class="row g-3 mb-3">
   <div class="col-xl-7">
@@ -59,7 +60,16 @@
         <div class="card-body row g-2">
           {% include "storefront/admin/_f.html" with f=form.default_share_image col="col-md-6" %}
           {% include "storefront/admin/_f.html" with f=form.twitter_handle col="col-md-6" %}
-          <div class="col-12 small text-muted">Product pages share their first product photo, price and stock; blog posts share their featured image.</div>
+          <div class="col-12 small text-muted">Product pages share their first product photo, price and stock; blog posts share their featured image. With no picture here the shop uses a built-in 1200&times;630 image with the logo.</div>
+        </div>
+      </div>
+      <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-cookie me-1 text-primary"></i> Cookie consent banner</div>
+        <div class="card-body row g-2">
+          {% include "storefront/admin/_f.html" with f=form.cookie_banner_enabled %}
+          {% include "storefront/admin/_f.html" with f=form.cookie_consent_mode %}
+          {% include "storefront/admin/_f.html" with f=form.cookie_banner_text %}
+          <div class="col-12 small text-muted">"Ask first": Google Analytics runs in cookieless mode and the Meta Pixel / Conversions API hold events until the visitor accepts. Cart, sign-in and the shop's own visitor statistics always work.</div>
         </div>
       </div>
       <div class="card mb-3">
@@ -135,6 +145,12 @@
             {% for e in form.google_service_account.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
             <div class="form-text small">Stored encrypted. Leave empty to keep the saved key.</div>
             {% if service_email %}<div class="form-check mt-1">{{ form.clear_google_key }} <label class="form-check-label small" for="{{ form.clear_google_key.id_for_label }}">Remove the saved key</label></div>{% endif %}
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1" for="{{ form.search_console_property.id_for_label }}">Search Console API: property</label>
+            {{ form.search_console_property }}
+            {% for e in form.search_console_property.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            <div class="form-text small">{{ form.search_console_property.help_text }} Uses the same service account key. The numbers appear on the <a href="{% url 'storefront_seo_dashboard' %}">SEO dashboard</a>, refreshed daily.</div>
           </div>
         </div>
       </div>

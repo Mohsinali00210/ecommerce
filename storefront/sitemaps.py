@@ -18,6 +18,20 @@ class _Base(Sitemap):
         # Always the public domain from SITE_URL, never the host the request came in on.
         return urlsplit(seo.site_url()).netloc or super().get_domain(site)
 
+    def image_urls(self, items):
+        """{item pk: [absolute image URLs]} for <image:image> entries (Google Images). Override per section."""
+        return {}
+
+    def _urls(self, page, protocol, domain):
+        urls = super()._urls(page, protocol, domain)
+        try:
+            images = self.image_urls([u["item"] for u in urls])
+        except Exception:  # never break the sitemap because of an image
+            images = {}
+        for u in urls:
+            u["images"] = images.get(getattr(u["item"], "pk", None), [])
+        return urls
+
 
 # Built-in public pages: key -> (URL name, label, priority, changefreq)
 BUILTIN_PAGES = {
@@ -82,8 +96,18 @@ def page_entries():
         extra = parse_extra_pages(s.sitemap_extra_pages)
     except ValueError:
         extra = []
-    for path, prio, freq in extra:
+    custom = {path: (prio, freq) for path, prio, freq in extra if path not in seen}
+    # Store pages (About, Terms, Shipping, Returns...): every published page that may be indexed.
+    # A priority / frequency typed for the same address under "extra pages" wins over the default.
+    from .models import StorePage
+    for page in StorePage.objects.filter(is_published=True, noindex=False):
+        path = page.get_absolute_url()
         if path not in seen:
+            prio, freq = custom.pop(path, (0.3, "monthly"))
+            entries.append((path, prio, freq, page.title))
+            seen.add(path)
+    for path, prio, freq in extra:
+        if path in custom and path not in seen:
             entries.append((path, prio, freq, "Custom page"))
             seen.add(path)
     return entries
@@ -103,18 +127,38 @@ class StaticSitemap(_Base):
         return item[2]
 
 
+def indexable(qs):
+    """Leave out items marked 'hide from search engines' or whose canonical points somewhere else."""
+    return qs.filter(noindex=False, canonical_url="")
+
+
 class ProductSitemap(_Base):
     changefreq = "weekly"
     priority = 0.9
 
     def items(self):
-        return seo.public_products().order_by("-modified_at")
+        return indexable(seo.public_products()).order_by("-modified_at")
 
     def location(self, obj):
         return reverse("home:Product_Details", args=[obj.slug])
 
     def lastmod(self, obj):
         return obj.modified_at
+
+    def image_urls(self, items):
+        """Up to 10 photos per product (main photo first), one query per sitemap page."""
+        from collections import defaultdict
+
+        from products.models import ProductImage
+        out = defaultdict(list)
+        rows = (ProductImage.objects.filter(product_id__in=[p.pk for p in items], is_deleted=False)
+                .exclude(image="").order_by("product_id", "-is_primary", "id").only("product_id", "image"))
+        for im in rows:
+            if len(out[im.product_id]) < 10:
+                url = seo.media_url(im.image)
+                if url:
+                    out[im.product_id].append(url)
+        return out
 
 
 class CategorySitemap(_Base):
@@ -126,12 +170,15 @@ class CategorySitemap(_Base):
         so new products get their category re-crawled too."""
         from django.db.models import Max, Q
         live = seo.public_products().values("pk")
-        return (seo.public_categories()
+        return (indexable(seo.public_categories())
                 .annotate(latest=Max("products__modified_at", filter=Q(products__in=live)))
                 .filter(latest__isnull=False).order_by("pk"))
 
     def location(self, obj):
         return obj.get_absolute_url()          # /category/<slug>/
+
+    def image_urls(self, items):
+        return {c.pk: [u] for c in items if (u := seo.media_url(getattr(c, "image", None)))}
 
     def lastmod(self, obj):
         return max(x for x in (obj.latest, getattr(obj, "modified_at", None)) if x)
@@ -146,7 +193,7 @@ class BrandSitemap(_Base):
 
         from products.models import Brand
         live = seo.public_products().values("pk")
-        return (Brand.objects.filter(is_active=True, is_deleted=False)
+        return (indexable(Brand.objects.filter(is_active=True, is_deleted=False))
                 .annotate(latest=Max("product__modified_at", filter=Q(product__in=live)))
                 .filter(latest__isnull=False).order_by("pk"))
 
@@ -162,13 +209,38 @@ class BlogSitemap(_Base):
     priority = 0.5
 
     def items(self):
-        return seo.public_posts().order_by("-published_at")
+        return indexable(seo.public_posts()).order_by("-published_at")
 
     def location(self, obj):
         return reverse("home:blog-detail", args=[obj.slug])
 
     def lastmod(self, obj):
         return obj.modified_at
+
+
+# ---------------------------------------------------------------------------
+# Cache: sitemaps are built once and kept until something public changes (signals bump the version)
+# ---------------------------------------------------------------------------
+VERSION_KEY = "sitemap_version_v1"
+CACHE_SECONDS = 6 * 3600       # also refreshes after bulk updates that send no signal
+
+
+def version():
+    from django.core.cache import cache
+    v = cache.get(VERSION_KEY)
+    if v is None:
+        v = 1
+        cache.add(VERSION_KEY, v, None)
+    return v
+
+
+def bust():
+    """Call when a product, category, brand, post, store page or the SEO settings change."""
+    from django.core.cache import cache
+    try:
+        cache.incr(VERSION_KEY)
+    except ValueError:
+        cache.set(VERSION_KEY, 2, None)
 
 
 SITEMAPS = {"pages": StaticSitemap, "products": ProductSitemap, "categories": CategorySitemap,

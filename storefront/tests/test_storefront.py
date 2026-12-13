@@ -571,7 +571,7 @@ class SitemapPagesTests(SeoAdminTests):
         self.assertNotIn("/track-order/", xml)
         page = c.get(reverse("storefront_seo"))
         self.assertContains(page, "https://shop.test/about-us/")
-        self.assertContains(page, "Currently in sitemap-pages.xml (5)")
+        self.assertContains(page, "Currently in sitemap-pages.xml (7)")
 
     def test_bad_extra_pages_rejected(self):
         c = self.admin()

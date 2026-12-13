@@ -1,0 +1,22 @@
+{% extends "base2.html" %}
+{% block content %}
+<section class="py-5">
+  <div class="container-xl text-center" style="max-width:720px">
+    <p class="text-muted-custom small mb-1">Error 404</p>
+    <h1 class="font-display mb-3">We couldn't find that page</h1>
+    <p class="text-muted-custom mb-4">The link may be old or mistyped. Search the shop or pick a category below.</p>
+    <form action="{% url 'home:search-products' %}" method="get" class="d-flex gap-2 justify-content-center mb-4" role="search">
+      <label class="visually-hidden" for="nfSearch">Search the shop</label>
+      <input id="nfSearch" type="search" name="q" class="form-control" style="max-width:340px" placeholder="Search products" maxlength="100">
+      <button class="btn btn-dark" type="submit">Search</button>
+    </form>
+    {% if nf_categories %}
+    <nav aria-label="Shop categories" class="d-flex flex-wrap gap-2 justify-content-center mb-4">
+      {% for name, url in nf_categories %}<a class="btn btn-outline-dark btn-sm" href="{{ url }}">{{ name }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    <a class="btn btn-dark" href="{% url 'home:home' %}">Go to the home page</a>
+    {% if reference %}<p class="text-muted-custom small mt-4 mb-0">Reference: {{ reference }}</p>{% endif %}
+  </div>
+</section>
+{% endblock %}

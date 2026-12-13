@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Broken links{% endblock %}
+{% block content %}
+<div class="sz-page-head"><div><h2>Broken links</h2>
+  <p>Every public page is opened and each link and image on it is checked. Runs automatically every Sunday night. Broken links waste Google's crawl time and annoy shoppers: fix the link on the page, or add a <a href="{% url 'storefront_seo_redirects' %}">redirect</a>.</p></div>
+  <div class="d-flex gap-2">
+  {% if last and last.broken %}<a class="btn btn-outline-secondary btn-sm" href="?format=csv"><i class="bi bi-download me-1"></i>Export CSV</a>{% endif %}
+  {% if "manage_marketing" in admin_perms %}
+    <form method="post" class="d-flex gap-2 align-items-center">{% csrf_token %}
+      <div class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="external" value="1" id="lcExt"><label class="form-check-label" for="lcExt">Also other websites</label></div>
+      <button class="btn btn-primary btn-sm" {% if running %}disabled{% endif %}><i class="bi bi-search me-1"></i>{% if running %}Checking...{% else %}Check now{% endif %}</button>
+    </form>
+  {% endif %}</div></div>
+{% include "storefront/admin/_seo_nav.html" with tab="links" %}
+
+{% if running %}<div class="alert alert-info small">A check is running. Refresh this page in a few minutes.</div>{% endif %}
+
+{% if last %}
+<div class="row g-3 mb-3">
+  <div class="col-sm-4"><div class="card"><div class="card-body"><div class="small text-muted">Pages checked</div><div class="fs-4 fw-semibold">{{ last.pages_checked }}</div></div></div></div>
+  <div class="col-sm-4"><div class="card"><div class="card-body"><div class="small text-muted">Links and images checked</div><div class="fs-4 fw-semibold">{{ last.links_checked }}</div></div></div></div>
+  <div class="col-sm-4"><div class="card"><div class="card-body"><div class="small text-muted">Broken</div><div class="fs-4 fw-semibold {% if last.broken %}text-danger{% else %}text-success{% endif %}">{{ last.broken|length }}</div></div></div></div>
+</div>
+<div class="card mb-3"><div class="card-header d-flex justify-content-between"><span>Last check: {{ last.finished_at|date:"d M Y H:i" }}</span>{% if last.note %}<span class="small text-muted">{{ last.note }}</span>{% endif %}</div>
+  {% if last.broken %}
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+    <thead class="table-light"><tr><th class="ps-3">Broken address</th><th>Answer</th><th>Type</th><th class="pe-3">Found on</th></tr></thead>
+    <tbody>{% for b in last.broken %}<tr>
+      <td class="ps-3 font-monospace text-break">{{ b.url|truncatechars:90 }}</td>
+      <td>{% if b.status %}<span class="badge text-bg-danger">{{ b.status }}</span>{% else %}<span class="badge text-bg-secondary">no answer</span>{% endif %}</td>
+      <td>{{ b.kind }}</td>
+      <td class="pe-3 text-break">{% for p in b.found_on %}<a href="{{ p }}" target="_blank" rel="noopener">{{ p|truncatechars:50 }}</a>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="card-body text-success"><i class="bi bi-check-circle me-1"></i>No broken links found.</div>{% endif %}
+</div>
+{% else %}
+<div class="card mb-3"><div class="card-body text-muted">No check has finished yet. Press <strong>Check now</strong>, or run <code>python manage.py check_links</code> on the server.</div></div>
+{% endif %}
+
+{% if runs %}
+<div class="card"><div class="card-header">Recent checks</div>
+  <div class="table-responsive"><table class="table table-sm small mb-0">
+    <thead class="table-light"><tr><th class="ps-3">Started</th><th>Status</th><th>Pages</th><th>Broken</th><th>By</th><th class="pe-3">Note</th></tr></thead>
+    <tbody>{% for r in runs %}<tr><td class="ps-3">{{ r.started_at|date:"d M Y H:i" }}</td><td>{{ r.get_status_display }}</td><td>{{ r.pages_checked }}</td><td>{{ r.broken|length }}</td><td>{{ r.started_by|default:"schedule" }}</td><td class="pe-3">{{ r.note }}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+{% endif %}
+{% endblock %}

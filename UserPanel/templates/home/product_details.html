@@ -788,8 +788,9 @@ body{
 .size-chart-table td, .size-chart-table th { border-color: var(--border); padding: .6rem .8rem; }
 .size-chart-table tbody tr:hover td { background: var(--bg-soft); }
 </style>
-<section class="pb-5">
+<section class="pb-5 pt-3">
   <div class="container-xl">
+    {% breadcrumbs "mb-3" %}
     <div class="row g-5">
 
       <!-- Gallery -->
@@ -798,7 +799,7 @@ body{
           
         <div class="pdp-main-media mb-3" data-zoom>
           {% with first_image=images.0 %}
-          <img src="{{ first_image.image.url }}" alt="{{ product.name }}" id="mainImg">
+          <img src="{% img_src first_image.image 1600 %}" {% img_attrs first_image.image srcset=False priority=True %} alt="{{ first_image.alt_text|default:product.name }}" id="mainImg">
           {% endwith %}
           <div class="zoom-lens" id="zoomLens"></div>
         </div>
@@ -806,15 +807,15 @@ body{
           <div class="row g-2">
             {% for image in images %}
               <div class="col-1">
-                <div class="pdp-thumb {% if forloop.first %}active{% endif %}" data-full="{{ image.image.url }}">
-                  <img src="{{ image.image.url }}" class="w-100 h-100" style="object-fit:cover" alt="{{ product.name }} view {{ forloop.counter }}">
+                <div class="pdp-thumb {% if forloop.first %}active{% endif %}" data-full="{% img_src image.image 1600 %}">
+                  <img src="{% img_src image.image 400 %}" loading="lazy" decoding="async" class="w-100 h-100" style="object-fit:cover" alt="{% if image.alt_text %}{{ image.alt_text }}{% else %}{{ product.name }} view {{ forloop.counter }}{% endif %}">
                 </div>
               </div>
             {% endfor %}
             {% if product.video_url %}
               <div class="col-1">
                 <div class="pdp-thumb position-relative" data-bs-toggle="modal" data-bs-target="#videoModal">
-                  <img src="{{ images.0.image.url }}" class="w-100 h-100" style="object-fit:cover" alt="Product video thumbnail">
+                  <img src="{% img_src images.0.image 400 %}" loading="lazy" class="w-100 h-100" style="object-fit:cover" alt="Product video thumbnail">
                   <div class="play-video-btn"><span class="circle"><i class="bi bi-play-fill"></i></span></div>
                 </div>
               </div>
@@ -862,7 +863,7 @@ body{
         {% endif %}
 
       </div>
-        <div class="cat text-muted-custom">{{ product.category.first.name }}</div>
+        {% if main_category %}<a class="cat text-muted-custom d-inline-block text-decoration-none" href="{{ main_category.get_absolute_url }}">{{ main_category.name }}</a>{% endif %}
         <h1 class="font-display fs-2 mb-2">{{ product.name }}</h1>
 
         <div class="d-flex align-items-center gap-2 mb-3">
@@ -872,6 +873,10 @@ body{
             {% endwith %}
           </span>
           <a href="#reviews" class="small text-muted-custom">{{ Reviews.count }} reviews</a>
+          {% sold_text product as sold_label %}{% if sold_label %}
+          <span class="text-muted-custom">·</span>
+          <span class="small fw-semibold" id="soldCount"><i class="bi bi-fire text-danger"></i> {{ sold_label }}</span>
+          {% endif %}
           <span class="text-muted-custom">·</span>
           <span class="small text-success" id="stockLabel">
             <i class="bi bi-check-circle-fill"></i> In stock ({{ product.stock_quantity|default:"—" }} left)
@@ -1000,10 +1005,11 @@ body{
           {% comment %} <button class="btn-icon" data-wishlist-btn="{{ product.id }}" onclick="Wishlist.toggle('{{ product.id }}')">
             <i class="bi {% if product.id in user_wishlist_ids %}bi-heart-fill{% else %}bi-heart{% endif %}"></i>
           </button> {% endcomment %}
-          <button class="btn-icon" data-wishlist-btn="{{ product.id }}"
+          <button class="btn-icon" data-wishlist-btn="{{ product.id }}" aria-label="Add to wishlist"
                   onclick="if (!requireLogin()) return; Wishlist.toggle('{{ product.id }}')">
                 <i class="bi {% if product.id in user_wishlist_ids %}bi-heart-fill{% else %}bi-heart{% endif %}"></i>
           </button>
+          {% share_buttons product %}
         </div>
         {% comment %} <div class="filter-card mb-3">
           <div class="d-flex align-items-center gap-2 mb-2">
@@ -1114,7 +1120,8 @@ body{
     </div>
     {% if related_products %}
       <div class="mt-5">
-        <div class="section-head"><div><div class="eyebrow">You May Also Like</div><h2>Related Products</h2></div></div>
+        <div class="section-head"><div><div class="eyebrow">You May Also Like</div><h2>Related Products</h2></div>
+          {% if main_category %}<a href="{{ main_category.get_absolute_url }}" class="btn btn-outline-ink btn-sm">More from {{ main_category.name }} <i class="bi bi-arrow-right ms-1"></i></a>{% endif %}</div>
         <div class="row g-3">
           {% for related in related_products %}
             {% include "home/partials/product_card.html" with product=related %}
@@ -1171,8 +1178,8 @@ body{
     </div>
       <div class="modal-footer border-0 justify-content-center flex-wrap gap-2" id="fsThumbStrip">
         {% for image in images %}
-          <div class="pdp-thumb" style="width:64px;height:64px;" data-full="{{ image.image.url }}" onclick="fsGoTo({{ forloop.counter0 }})">
-            <img src="{{ image.image.url }}" class="w-100 h-100" style="object-fit:cover;" alt="{{ product.name }} view {{ forloop.counter }}">
+          <div class="pdp-thumb" style="width:64px;height:64px;" data-full="{% img_src image.image 1600 %}" onclick="fsGoTo({{ forloop.counter0 }})">
+            <img src="{% img_src image.image 400 %}" loading="lazy" class="w-100 h-100" style="object-fit:cover;" alt="{% if image.alt_text %}{{ image.alt_text }}{% else %}{{ product.name }} view {{ forloop.counter }}{% endif %}">
           </div>
         {% endfor %}
       </div>
@@ -1240,6 +1247,7 @@ body{
                       placeholder="e.g. Does this run true to size? What material is it made of?"></textarea>
           </div>
           <div class="text-danger small mb-2 d-none" id="questionError"></div>
+          {% url 'home:SubmitQuestion' as ts_ep %}{% turnstile "question" ts_ep %}
         </form>
       </div>
       <div class="modal-footer border-0">
@@ -1277,6 +1285,7 @@ body{
                       placeholder="What did you like or dislike? How did it fit, wear, or perform?"></textarea>
           </div>
           <div class="text-danger small mb-2 d-none" id="reviewError"></div>
+          {% url 'home:SubmitReview' as ts_ep %}{% turnstile "review" ts_ep %}
         </form>
       </div>
       <div class="modal-footer border-0">

@@ -259,3 +259,82 @@ def activity_summary(r):
     a = ActivityLog.objects.filter(created_at__range=(r.start_dt, r.end_dt))
     return {"by_action": list(a.values("action").annotate(n=Count("id")).order_by("-n")),
             "flagged": a.exclude(risk_flags=[]).count()}
+
+
+# ---------------------------------------------------------------------------
+# Social networks and shared links
+# ---------------------------------------------------------------------------
+NETWORK_LABELS = {"facebook": "Facebook", "instagram": "Instagram", "tiktok": "TikTok", "whatsapp": "WhatsApp",
+                  "messenger": "Messenger", "youtube": "YouTube", "x": "X / Twitter", "pinterest": "Pinterest",
+                  "linkedin": "LinkedIn", "snapchat": "Snapchat", "reddit": "Reddit", "threads": "Threads",
+                  "telegram": "Telegram"}
+
+
+def _orders(r):
+    from .models import OrderAudit
+    return OrderAudit.objects.filter(created_at__range=(r.start_dt, r.end_dt))
+
+
+def source_table(r):
+    """Visits, orders and revenue per traffic source (direct / search / social / referral...)."""
+    visits = {x["traffic_source"] or "unknown": x for x in _sessions(r).values("traffic_source")
+              .annotate(n=Count("id"), visitors=Count("visitor_id", distinct=True))}
+    orders = {x["traffic_source"] or "unknown": x for x in _orders(r).values("traffic_source")
+              .annotate(orders=Count("id"), revenue=Sum("order_total"))}
+    total = sum(v["n"] for v in visits.values())
+    rows = []
+    for key in sorted(set(visits) | set(orders), key=lambda k: -(visits.get(k, {}).get("n") or 0)):
+        v, o = visits.get(key, {}), orders.get(key, {})
+        n = v.get("n") or 0
+        rows.append({"label": key.title() if key != "unknown" else "Not recorded", "n": n,
+                     "visitors": v.get("visitors") or 0, "pct": pct(n, total), "orders": o.get("orders") or 0,
+                     "revenue": o.get("revenue") or 0, "conversion": pct(o.get("orders") or 0, n)})
+    return rows
+
+
+def network_table(r):
+    """Facebook / Instagram / TikTok / WhatsApp...: visits, orders, revenue."""
+    visits = {x["social_network"]: x for x in _sessions(r).exclude(social_network="").values("social_network")
+              .annotate(n=Count("id"), visitors=Count("visitor_id", distinct=True),
+                        from_shares=Count("id", filter=Q(share_link__isnull=False)))}
+    orders = {x["social_network"]: x for x in _orders(r).exclude(social_network="").values("social_network")
+              .annotate(orders=Count("id"), revenue=Sum("order_total"))}
+    total = sum(v["n"] for v in visits.values())
+    rows = []
+    for key in sorted(set(visits) | set(orders), key=lambda k: -(visits.get(k, {}).get("n") or 0)):
+        v, o = visits.get(key, {}), orders.get(key, {})
+        n = v.get("n") or 0
+        rows.append({"key": key, "label": NETWORK_LABELS.get(key, key.title()), "n": n,
+                     "visitors": v.get("visitors") or 0, "from_shares": v.get("from_shares") or 0,
+                     "pct": pct(n, total), "orders": o.get("orders") or 0, "revenue": o.get("revenue") or 0,
+                     "conversion": pct(o.get("orders") or 0, n)})
+    return rows
+
+
+def _shares(r):
+    from .models import ShareLink
+    return ShareLink.objects.filter(created_at__range=(r.start_dt, r.end_dt))
+
+
+def share_totals(r):
+    return _shares(r).aggregate(shares=Count("id"), clicks=Sum("clicks"), carts=Sum("add_to_carts"),
+                                checkouts=Sum("checkouts"), orders=Sum("orders"), revenue=Sum("revenue"))
+
+
+def share_network_table(r):
+    from .models import ShareLink
+    labels = dict(ShareLink.NETWORKS)
+    rows = (_shares(r).values("network").annotate(
+        shares=Count("id"), clicks=Sum("clicks"), carts=Sum("add_to_carts"), checkouts=Sum("checkouts"),
+        orders=Sum("orders"), revenue=Sum("revenue")).order_by("-shares"))
+    return [{**x, "label": labels.get(x["network"], x["network"]),
+             "conversion": pct(x["orders"] or 0, x["clicks"] or 0)} for x in rows]
+
+
+def share_product_table(r, limit=50):
+    rows = (_shares(r).filter(product__isnull=False)
+            .values("product_id", "product__name", "product__slug")
+            .annotate(shares=Count("id"), clicks=Sum("clicks"), carts=Sum("add_to_carts"),
+                      checkouts=Sum("checkouts"), orders=Sum("orders"), revenue=Sum("revenue"))
+            .order_by("-orders", "-clicks", "-shares")[:limit])
+    return list(rows)

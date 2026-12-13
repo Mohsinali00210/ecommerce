@@ -49,7 +49,7 @@
 
 <!-- Create / edit -->
 <div class="modal fade" id="categoryModal" tabindex="-1" aria-labelledby="categoryModalTitle" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
     <form class="modal-content" id="categoryForm" novalidate>
       <div class="modal-header">
         <h6 class="modal-title" id="categoryModalTitle">Category</h6>
@@ -77,6 +77,48 @@
             <img id="catPreview" alt="" class="rounded border d-none" style="width:64px;height:64px;object-fit:cover">
             <input type="file" class="form-control" id="catImage" accept="image/jpeg,image/png,image/webp,image/gif">
           </div>
+          <label class="form-label small mt-2 mb-1" for="catImageAlt">Image alt text <span class="text-muted fw-normal">(what the picture shows; empty = the name)</span></label>
+          <input type="text" class="form-control form-control-sm" id="catImageAlt" maxlength="255">
+        </div>
+
+        <!-- SEO: every field optional; empty = automatic (Marketing > SEO editor > Automatic text) -->
+        <div class="border rounded mt-3">
+          <button class="btn btn-link w-100 text-start text-decoration-none d-flex justify-content-between align-items-center px-3 py-2"
+                  type="button" data-bs-toggle="collapse" data-bs-target="#catSeo" aria-expanded="false" aria-controls="catSeo">
+            <span><i class="bi bi-google me-1"></i> SEO <span class="small text-muted" id="catSeoState">automatic</span></span><i class="bi bi-chevron-down"></i>
+          </button>
+          <div class="collapse px-3 pb-3" id="catSeo">
+            <div class="small text-muted mb-2">Leave a field empty to use the automatic text. What you type here is kept when the category is edited later.</div>
+            <div class="bg-light rounded p-2 mb-3 small" aria-live="polite" style="font-family:arial,sans-serif">
+              <div class="text-muted text-truncate" id="catPvUrl"></div>
+              <div id="catPvTitle" style="color:#1a0dab;font-size:17px;line-height:1.3"></div>
+              <div id="catPvDesc" style="color:#4d5156"></div>
+            </div>
+            <div class="row g-2">
+              <div class="col-12"><label class="form-label small mb-1" for="catMetaTitle">SEO title</label>
+                <input type="text" class="form-control form-control-sm" id="catMetaTitle" maxlength="255" data-max="70">
+                <div class="form-text small d-flex justify-content-between"><span>Shown as the blue link in Google.</span><span data-len></span></div></div>
+              <div class="col-12"><label class="form-label small mb-1" for="catMetaDesc">Meta description</label>
+                <textarea class="form-control form-control-sm" id="catMetaDesc" rows="2" data-max="160"></textarea>
+                <div class="form-text small d-flex justify-content-between"><span>The grey text under the link. Aim for 120-160 characters.</span><span data-len></span></div></div>
+              <div class="col-md-5"><label class="form-label small mb-1" for="catFocus">Focus keyword</label>
+                <input type="text" class="form-control form-control-sm" id="catFocus" maxlength="120" placeholder="e.g. lawn suits"></div>
+              <div class="col-md-7"><label class="form-label small mb-1" for="catRelated">Related keywords <span class="text-muted fw-normal">(comma separated)</span></label>
+                <input type="text" class="form-control form-control-sm" id="catRelated" maxlength="500"></div>
+              <div class="col-12"><label class="form-label small mb-1" for="catDescription">Intro text on the category page</label>
+                <textarea class="form-control form-control-sm" id="catDescription" rows="3"></textarea></div>
+              <div class="col-md-6"><label class="form-label small mb-1" for="catOgTitle">Social title <span class="text-muted fw-normal">(Facebook / WhatsApp)</span></label>
+                <input type="text" class="form-control form-control-sm" id="catOgTitle" maxlength="120"></div>
+              <div class="col-md-6"><label class="form-label small mb-1" for="catOgDesc">Social description</label>
+                <input type="text" class="form-control form-control-sm" id="catOgDesc" maxlength="300"></div>
+              <div class="col-md-8"><label class="form-label small mb-1" for="catCanonical">Canonical address <span class="text-muted fw-normal">(advanced; usually empty)</span></label>
+                <input type="text" class="form-control form-control-sm" id="catCanonical" maxlength="500" placeholder="/category/...">
+                <div class="invalid-feedback" id="catCanonicalError"></div></div>
+              <div class="col-md-4 d-flex align-items-end"><div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="catNoindex"><label class="form-check-label small" for="catNoindex">Hide from search engines</label></div></div>
+              <div class="col-12 small d-none" id="catSeoMore"><a href="#" id="catSeoLink"><i class="bi bi-sliders me-1"></i>Full SEO editor (social image, address, checks)</a></div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -89,6 +131,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ seo_preview|json_script:"catSeoDefaults" }}
 <script>
 const CategoryPage = (() => {
   const API = "{% url 'category-list' %}";
@@ -182,10 +225,50 @@ const CategoryPage = (() => {
     $("catPreview").classList.add("d-none");
     $("catPreview").removeAttribute("src");
     $("catParentInfo").classList.add("d-none");
+    SEO_IDS.forEach((k) => { $(k).value = ""; $(k).classList.remove("is-invalid"); });
+    $("catNoindex").checked = false;
+    $("catImageAlt").value = "";
+    $("catSeoMore").classList.add("d-none");
+    bootstrap.Collapse.getOrCreateInstance($("catSeo"), { toggle: false }).hide();
+    seoPreview();
+  }
+
+  // ---- SEO (all optional; empty = automatic text from Marketing > SEO editor) ----
+  const SEO_MAP = { catMetaTitle: "meta_title", catMetaDesc: "meta_description", catFocus: "focus_keyword",
+                    catRelated: "related_keywords", catDescription: "description", catOgTitle: "og_title",
+                    catOgDesc: "og_description", catCanonical: "canonical_url" };
+  const SEO_IDS = Object.keys(SEO_MAP);
+  const SEO_DEF = JSON.parse(document.getElementById("catSeoDefaults").textContent || "{}");
+  let editingSlug = "";
+  const fillTpl = (tpl, name) => (tpl || "").replace(/\{(\w+)\}/g, (m, k) => ({
+      name, category: name, site_name: SEO_DEF.site_name || "", suffix: SEO_DEF.suffix || "",
+      default_description: SEO_DEF.default_description || "", summary: $("catDescription").value.trim() })[k] ?? "")
+    .replace(/\s+/g, " ").trim();
+  const cut = (s, n) => s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s;
+
+  function seoPreview() {
+    const name = $("catName").value.trim() || "Category name";
+    const t = $("catMetaTitle").value.trim() || fillTpl(SEO_DEF.title, name);
+    let d = $("catMetaDesc").value.trim() || fillTpl(SEO_DEF.description, name) || $("catDescription").value.trim();
+    $("catPvTitle").textContent = cut(t, 70);
+    $("catPvDesc").textContent = cut(d.replace(/\s+/g, " "), 160);
+    $("catPvUrl").textContent = (SEO_DEF.site || "") + "/category/" + (editingSlug || "…") + "/";
+    document.querySelectorAll("#catSeo [data-max]").forEach((el) => {
+      const out = el.parentElement.querySelector("[data-len]"), max = +el.dataset.max, n = el.value.trim().length;
+      out.textContent = n ? `${n}/${max}` : "automatic";
+      out.classList.toggle("text-danger", n > max);
+    });
+    const custom = SEO_IDS.some((k) => $(k).value.trim()) || $("catNoindex").checked;
+    $("catSeoState").textContent = $("catNoindex").checked ? "hidden from search" : (custom ? "customised" : "automatic");
+  }
+
+  function validCanonical(v) {
+    return !v || ((v.startsWith("/") && !v.startsWith("//")) || /^https?:\/\//.test(v));
   }
 
   function openCreate(parent) {
     resetForm();
+    editingSlug = "";
     $("catParent").value = parent ? parent.id : "";
     $("categoryModalTitle").textContent = parent ? "New sub-category" : "New category";
     if (parent) {
@@ -204,6 +287,13 @@ const CategoryPage = (() => {
     $("catName").value = c.name;
     $("catActive").value = c.is_active ? "1" : "0";
     if (c.image) { $("catPreview").src = c.image; $("catPreview").classList.remove("d-none"); }
+    SEO_IDS.forEach((k) => { $(k).value = c[SEO_MAP[k]] || ""; });
+    $("catNoindex").checked = !!c.noindex;
+    $("catImageAlt").value = c.image_alt || "";
+    editingSlug = c.slug || "";
+    $("catSeoLink").href = "{% url 'storefront_seo_bulk' 'category' %}" + c.id + "/";
+    $("catSeoMore").classList.remove("d-none");
+    seoPreview();
     $("categoryModalTitle").textContent = "Edit category";
     $("catSaveBtn").textContent = "Save changes";
     modal().show();
@@ -216,11 +306,22 @@ const CategoryPage = (() => {
     if (!name) { $("catName").classList.add("is-invalid"); $("catName").focus(); return; }
     const file = $("catImage").files[0];
     if (file && file.size > MAX_BYTES) { Admin.toast("Image must be 2 MB or smaller.", "warning"); return; }
+    const canonical = $("catCanonical").value.trim();
+    if (!validCanonical(canonical)) {
+      $("catCanonical").classList.add("is-invalid");
+      $("catCanonicalError").textContent = "Use a path like /category/lawn/ or a full https:// address.";
+      bootstrap.Collapse.getOrCreateInstance($("catSeo"), { toggle: false }).show();
+      $("catCanonical").focus();
+      return;
+    }
 
     const fd = new FormData();
     fd.append("name", name);
     fd.append("is_active", $("catActive").value);
     if (file) fd.append("image", file);
+    SEO_IDS.forEach((k) => fd.append(SEO_MAP[k], $(k).value.trim()));
+    fd.append("noindex", $("catNoindex").checked ? "true" : "false");
+    fd.append("image_alt", $("catImageAlt").value.trim());
     // Only a new category gets a parent; editing never moves a category.
     if (!id && $("catParent").value) fd.append("parent", $("catParent").value);
 
@@ -228,7 +329,11 @@ const CategoryPage = (() => {
     btn.disabled = true;
     const res = await Admin.api(id ? `${API}${id}/` : API, { method: id ? "PATCH" : "POST", body: fd });
     btn.disabled = false;
-    if (!res.ok) return;   // Admin.api already showed a friendly message
+    if (!res.ok) {          // Admin.api already showed a friendly message
+      const errs = res.data || {};
+      if (errs.canonical_url) { $("catCanonical").classList.add("is-invalid"); $("catCanonicalError").textContent = [].concat(errs.canonical_url).join(" "); }
+      return;
+    }
     modal().hide();
     Admin.toast(id ? "Category updated." : "Category created.", "success");
     load();
@@ -247,7 +352,8 @@ const CategoryPage = (() => {
 
   document.addEventListener("DOMContentLoaded", () => {
     $("categoryForm").addEventListener("submit", save);
-    $("catName").addEventListener("input", () => $("catName").classList.remove("is-invalid"));
+    $("catName").addEventListener("input", () => { $("catName").classList.remove("is-invalid"); seoPreview(); });
+    [...SEO_IDS, "catNoindex"].forEach((k) => $(k).addEventListener("input", () => { $(k).classList.remove("is-invalid"); seoPreview(); }));
     $("catSearch").addEventListener("input", render);
     $("catImage").addEventListener("change", (e) => {
       const f = e.target.files[0];

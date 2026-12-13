@@ -1,15 +1,12 @@
 {% extends "base2.html" %}
 {% block body_class %}theme-blog{% endblock %}
-{% load static %}
+{% load static storefront_tags %}
 {% block content %}
 
   <!-- ============ PAGE HEADER ============ -->
   <section class="py-4 border-bottom" style="border-color:var(--border) !important;">
     <div class="container-xl">
-      <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small">
-        <li class="breadcrumb-item"><a href="{% url 'home:home' %}">Home</a></li>
-        <li class="breadcrumb-item active">Blog</li>
-      </ol></nav>
+      {% breadcrumbs %}
       <h1 class="font-display mb-0 sz-title"><span class="sz-title-ico"><i class="bi bi-journal-richtext"></i></span><span>The Journal</span></h1>
       <p class="text-muted-custom mb-0 mt-1">Style notes, product stories, and things worth reading.</p>
     </div>
@@ -25,7 +22,7 @@
           {% if featured_post %}
             <a href="{% url 'home:blog-detail' featured_post.slug %}" class="text-decoration-none">
               <div class="border rounded-4 overflow-hidden mb-4 position-relative" style="border-color:var(--border) !important;">
-                <img src="{{ featured_post.featured_image.url }}" alt="{{ featured_post.title }}" class="w-100" style="max-height:360px;object-fit:cover;">
+                {% if featured_post.featured_image %}<img src="{% img_src featured_post.featured_image 1600 %}" {% img_attrs featured_post.featured_image sizes="(min-width: 992px) 66vw, 100vw" priority=True %} alt="{{ featured_post.image_alt|default:featured_post.title }}" class="w-100" style="max-height:360px;object-fit:cover;">{% endif %}
                 <div class="p-4">
                   {% if featured_post.category %}
                     <span class="badge bg-brass text-dark mb-2">{{ featured_post.category.name }}</span>
@@ -64,7 +61,7 @@
           {% if not posts %}
             <div class="text-center py-5">
               <i class="bi bi-journal-text" style="font-size:2.5rem;color:var(--text-muted);"></i>
-              <h5 class="font-display mt-3">No articles found</h5>
+              <h2 class="h5 font-display mt-3">No articles found</h2>
               <a href="{% url 'home:blog' %}" class="btn btn-outline-ink mt-2"><i class="bi bi-journal-text me-1"></i>View All Articles</a>
             </div>
           {% else %}
@@ -73,15 +70,15 @@
                 <div class="col-md-6">
                   <a href="{% url 'home:blog-detail' post.slug %}" class="text-decoration-none">
                     <div class="border rounded-3 overflow-hidden h-100" style="border-color:var(--border) !important;">
-                      <img src="{{ post.featured_image.url }}" alt="{{ post.title }}" class="w-100" style="height:180px;object-fit:cover;">
+                      {% if post.featured_image %}<img src="{% img_src post.featured_image 800 %}" {% img_attrs post.featured_image sizes="(min-width: 768px) 33vw, 100vw" %} alt="{{ post.image_alt|default:post.title }}" class="w-100" style="height:180px;object-fit:cover;">{% endif %}
                       <div class="p-3">
                         {% if post.category %}
                           <div class="small text-muted-custom mb-1">{{ post.category.name }}</div>
                         {% endif %}
-                        <div class="fw-semibold mb-1">{{ post.title }}</div>
+                        <h2 class="fw-semibold mb-1 fs-6">{{ post.title }}</h2>
                         <p class="small text-muted-custom mb-2">{{ post.excerpt|truncatewords:16 }}</p>
                         <div class="small text-muted-custom">
-                          {{ post.published_at|date:"M d, Y" }} &middot; {{ post.read_time_minutes }} min read
+                          {{ post.published_at|default:post.created_at|date:"M d, Y" }} &middot; {{ post.read_time_minutes }} min read
                         </div>
                       </div>
                     </div>
@@ -136,7 +133,7 @@
               <div class="d-flex flex-column gap-3">
                 {% for rp in recent_posts %}
                   <a href="{% url 'home:blog-detail' rp.slug %}" class="d-flex gap-2 text-decoration-none">
-                    <img src="{{ rp.featured_image.url }}" width="56" height="56" class="rounded-2 flex-shrink-0" style="object-fit:cover;" alt="{{ rp.title }}">
+                    {% if rp.featured_image %}<img src="{% img_src rp.featured_image 400 %}" width="56" height="56" loading="lazy" class="rounded-2 flex-shrink-0" style="object-fit:cover;" alt="{{ rp.image_alt|default:rp.title }}">{% endif %}
                     <div>
                       <div class="small fw-semibold">{{ rp.title|truncatechars:45 }}</div>
                       <div class="small text-muted-custom">{{ rp.published_at|date:"M d, Y" }}</div>
@@ -168,7 +165,7 @@
 
   <div class="floating-stack">
     <button class="fab fab-top" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
-    <a href="https://wa.me/10000000000" target="_blank" class="fab fab-whatsapp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+    {% include "storefront/whatsapp_fab.html" %}
   </div>
 
   <script src="{% static 'assets/js/app.js' %}"></script>

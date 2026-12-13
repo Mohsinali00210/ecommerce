@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Redirects &amp; broken links{% endblock %}
+{% block content %}
+<div class="sz-page-head"><div><h2>Redirects &amp; broken links</h2>
+  <p>Old addresses that should send visitors (and Google) to a new page. Redirects are added automatically when a product, category, brand or post changes its address. They only apply to addresses that would otherwise show “page not found”.</p></div>
+  <a class="btn btn-outline-secondary btn-sm" href="?format=csv"><i class="bi bi-download me-1"></i>Export CSV</a></div>
+{% include "storefront/admin/_seo_nav.html" with tab="redirects" %}
+
+{% if "manage_marketing" in admin_perms %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><div class="card h-100"><div class="card-header">Add a redirect</div>
+    <form method="post" class="card-body row g-2 small" novalidate>{% csrf_token %}
+      {% include "storefront/admin/_f.html" with f=form.old_path col="col-md-6" %}
+      {% include "storefront/admin/_f.html" with f=form.new_path col="col-md-6" %}
+      {% include "storefront/admin/_f.html" with f=form.status_code col="col-md-4" %}
+      {% include "storefront/admin/_f.html" with f=form.note col="col-md-6" %}
+      {% include "storefront/admin/_f.html" with f=form.is_active col="col-md-2" %}
+      {% for e in form.non_field_errors %}<div class="col-12 text-danger">{{ e }}</div>{% endfor %}
+      <div class="col-12"><button class="btn btn-primary btn-sm">Save redirect</button></div>
+    </form></div></div>
+  <div class="col-lg-4"><div class="card h-100"><div class="card-header">Import CSV</div>
+    <form method="post" action="{% url 'storefront_seo_redirects_import' %}" enctype="multipart/form-data" class="card-body small">{% csrf_token %}
+      <input type="file" name="file" accept=".csv,text/csv" class="form-control form-control-sm mb-2" required aria-label="Redirects CSV">
+      <button class="btn btn-outline-primary btn-sm">Import</button>
+      <div class="text-muted mt-2">Columns: <code>old_path, new_path, status_code</code>. Empty new path = 410 gone. Useful when moving from an old website.</div>
+    </form></div></div>
+</div>
+{% endif %}
+
+{% if not_found %}
+<div class="card mb-3"><div class="card-header d-flex justify-content-between"><span><i class="bi bi-signpost-split me-1"></i>Broken links people opened (404)</span><span class="small text-muted">{{ not_found_total }} address{{ not_found_total|pluralize:"es" }}</span></div>
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+    <thead class="table-light"><tr><th class="ps-3">Address</th><th class="text-end">Visits</th><th>Linked from</th><th>Last</th><th class="pe-3"></th></tr></thead>
+    <tbody>{% for n in not_found %}<tr><td class="ps-3 font-monospace text-break">{{ n.path|truncatechars:80 }}</td><td class="text-end">{{ n.hits }}</td>
+      <td class="text-break">{% if n.referrer %}<span class="text-muted">{{ n.referrer|truncatechars:60 }}</span>{% endif %}</td><td class="text-nowrap">{{ n.last_seen|date:"d M H:i" }}</td>
+      <td class="pe-3 text-end text-nowrap">{% if "manage_marketing" in admin_perms %}
+        <a class="btn btn-outline-primary btn-sm" href="?from={{ n.path|urlencode }}#id_old_path">Redirect</a>
+        <form method="post" action="{% url 'storefront_seo_not_found' n.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm" name="action" value="resolve" title="Hide (fixed or not needed)"><i class="bi bi-check2"></i></button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card-footer small text-muted">Bots probing for .php, WordPress and similar are not listed.</div>
+</div>
+{% endif %}
+
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center"><span>Redirects</span>
+  <form class="d-flex gap-2" method="get"><input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search" aria-label="Search redirects"></form></div>
+  <div class="table-responsive"><table class="table table-sm small mb-0 align-middle">
+    <thead class="table-light"><tr><th class="ps-3">Old address</th><th>Goes to</th><th>Type</th><th>Source</th><th class="text-end">Used</th><th class="pe-3"></th></tr></thead>
+    <tbody>{% for r in page %}<tr class="{% if not r.is_active %}text-muted{% endif %}">
+      <td class="ps-3 font-monospace text-break">{{ r.old_path }}</td>
+      <td class="font-monospace text-break">{% if r.status_code == 410 %}<span class="badge bg-dark">gone</span>{% else %}<a href="{{ r.new_path }}" target="_blank" rel="noopener">{{ r.new_path }}</a>{% endif %}</td>
+      <td>{{ r.status_code }}{% if not r.is_active %} <span class="badge bg-secondary">off</span>{% endif %}</td>
+      <td>{{ r.get_source_display }}{% if r.note %}<div class="text-muted">{{ r.note|truncatechars:40 }}</div>{% endif %}</td>
+      <td class="text-end">{{ r.hits }}{% if r.last_hit_at %}<div class="text-muted">{{ r.last_hit_at|date:"d M" }}</div>{% endif %}</td>
+      <td class="pe-3 text-end text-nowrap">{% if "manage_marketing" in admin_perms %}
+        <form method="post" action="{% url 'storefront_seo_redirect_action' r.pk 'toggle' %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm" title="{% if r.is_active %}Turn off{% else %}Turn on{% endif %}"><i class="bi {% if r.is_active %}bi-pause{% else %}bi-play{% endif %}"></i></button></form>
+        <form method="post" action="{% url 'storefront_seo_redirect_action' r.pk 'delete' %}" class="d-inline" onsubmit="return confirm('Remove this redirect? Old links to it will show page not found.')">{% csrf_token %}<button class="btn btn-outline-danger btn-sm" aria-label="Remove"><i class="bi bi-trash"></i></button></form>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No redirects yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if page.paginator.num_pages > 1 %}<div class="card-footer small">
+    {% if page.has_previous %}<a href="?q={{ q|urlencode }}&page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+    <span class="text-muted mx-2">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?q={{ q|urlencode }}&page={{ page.next_page_number }}">Next ›</a>{% endif %}</div>{% endif %}
+</div>
+{% endblock %}

@@ -393,7 +393,7 @@ color-mix(in srgb, var(--accent-deep) 78%, #000)) !important;
 @keyframes mzFloat { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-40px, -30px); } }
 .hero-slide .container-xl { position: relative; z-index: 2; }
 .hero-eyebrow { color: #fff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); padding: .4rem .9rem; border-radius: 99px; backdrop-filter: blur(8px); margin-bottom: 1.1rem; }
-.hero-slide h1 { color: #fff !important; font-size: clamp(2rem, 5vw, 3.8rem); line-height: 1.04; margin-bottom: 1rem; text-shadow: 0 6px 30px rgba(0,0,0,.35); }
+.hero-slide h1, .hero-slide h2.hero-title { color: #fff !important; font-size: clamp(2rem, 5vw, 3.8rem); line-height: 1.04; margin-bottom: 1rem; text-shadow: 0 6px 30px rgba(0,0,0,.35); }
 .hero-slide p { color: rgba(255,255,255,.85) !important; }
 /* staggered text-in on the active slide */
 .carousel-item .hero-eyebrow, .carousel-item h1, .carousel-item p, .carousel-item .btn { opacity: 0; transform: translateY(26px); }

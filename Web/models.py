@@ -40,10 +40,10 @@ from django.core.files import File
 
 def adjust_variant_stock(variant_id, delta):
     """Change a variant's stock by `delta` (negative = sell) with single SQL
-    UPDATEs, keep the product's stock/sold in sync. Returns False when there
-    isn't enough stock for a sale."""
+    UPDATEs, keep the product's stock in sync. Returns False when there
+    isn't enough stock for a sale. (Product.sold is recalculated from orders:
+    products/sold.py.)"""
     from django.db.models import F
-    from django.db.models.functions import Greatest
 
     qs = ProductVariant.objects.filter(pk=variant_id)
     if delta < 0:
@@ -57,7 +57,6 @@ def adjust_variant_stock(variant_id, delta):
             Product.objects.filter(pk=product.pk).update(stock_quantity=variant.stock_quantity)
     else:
         product.sync_stock_from_variants()
-    Product.objects.filter(pk=product.pk).update(sold=Greatest(F("sold") - delta, 0))
     return True
 
 class Order(BaseAuditModel):

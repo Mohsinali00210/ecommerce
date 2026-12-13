@@ -40,8 +40,10 @@ class LaunchBase(PaymentBase):
         a.save()
 
     def phone(self, csrf=True):
-        return Client(enforce_csrf_checks=csrf, HTTP_USER_AGENT=IPHONE, REMOTE_ADDR="8.8.8.8",
-                      HTTP_SEC_FETCH_DEST="document")
+        c = Client(enforce_csrf_checks=csrf, HTTP_USER_AGENT=IPHONE, REMOTE_ADDR="8.8.8.8",
+                   HTTP_SEC_FETCH_DEST="document")
+        c.cookies["sz_consent"] = "all"      # visitor accepted cookies (Meta / GA only run after that)
+        return c
 
     @staticmethod
     def token(client):
@@ -250,13 +252,14 @@ class PurchaseEventTests(TransactionTestCase):
 
     def test_purchase_browser_and_server_ids_match(self):
         c = Client(HTTP_USER_AGENT=IPHONE, REMOTE_ADDR="8.8.8.8", HTTP_SEC_FETCH_DEST="document")
+        c.cookies["sz_consent"] = "all"      # cookies accepted
         r = c.post(reverse("AddToCart"), json.dumps({"product_id": self.product.pk, "variant_id": self.variant.pk}),
                    content_type="application/json")
         c.post(reverse("SaveCheckoutSession"), json.dumps({"items": [
             {"cart_item_id": r.json()["item_id"], "product_id": self.product.pk, "variant_id": self.variant.pk,
              "quantity": 1}]}), content_type="application/json")
         ar = c.post(reverse("add_address"), json.dumps({
-            "address_type": "shipping", "full_name": "A", "phone": "03001234567", "street_address": "x", "city": "Lahore",
+            "address_type": "shipping", "full_name": "Ali Raza", "phone": "03001234567", "street_address": "House 1, Street 2", "city": "Lahore",
             "postal_code": "54000", "country": "Pakistan"}), content_type="application/json")
         self.assertLess(ar.status_code, 300, ar.content)
         addr_id = ar.json()["address"]["id"]

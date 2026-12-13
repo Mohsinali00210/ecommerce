@@ -236,7 +236,9 @@ def track(name, request, custom_data=None, user=None, address=None, browser="que
     if not (browser_on(s) or capi_on(s)):
         return None
     event = build_event(name, request, custom_data, user=user, address=address)
-    _send_later(event)
+    from .consent import allowed
+    if allowed(request, "marketing"):   # cookie banner: no server copy without marketing consent
+        _send_later(event)
     browser_event = {"name": name, "id": event["event_id"], "data": dict(custom_data or {})}
     if browser_on(s) and browser == "queue" and hasattr(request, "session"):
         pending = request.session.get(SESSION_KEY, [])[-9:]

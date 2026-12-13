@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import models
 
+from couriers.crypto import EncryptedTextField
+
 SETTINGS_CACHE_KEY = "store_settings_v1"
 
 DEFAULT_EMAIL_STATUSES = ["processing", "booked", "shipped", "out_for_delivery", "delivered",
@@ -59,6 +61,25 @@ class StoreSettings(models.Model):
     backup_keep = models.PositiveSmallIntegerField(default=7, help_text="Scheduled backups to keep")
     backup_include_media = models.BooleanField(default=True)
 
+    # --- Product page ------------------------------------------------------------
+    show_sold_count = models.BooleanField(
+        default=True, verbose_name="Show sold count",
+        help_text="Show how many of a product were sold (real, confirmed orders only)")
+    sold_count_min = models.PositiveIntegerField(
+        default=1, verbose_name="Show sold count from",
+        help_text="Only show the count once at least this many were sold")
+
+    # --- Spam protection (Cloudflare Turnstile) --------------------------------
+    turnstile_enabled = models.BooleanField(
+        default=False, verbose_name="Cloudflare Turnstile",
+        help_text="Check that forms are sent by people, not bots (free, usually invisible)")
+    turnstile_site_key = models.CharField(max_length=100, blank=True,
+                                          help_text="Site key from the Cloudflare dashboard (public)")
+    turnstile_secret_key = EncryptedTextField(blank=True,
+                                              help_text="Secret key (stored encrypted, never sent to browsers)")
+    turnstile_forms = models.JSONField(default=list, blank=True,
+                                       help_text="Forms protected by Turnstile (empty = all)")
+
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name="+")
@@ -96,6 +117,13 @@ class StoreSettings(models.Model):
 
     def emails_status(self, status):
         return self.email_status_changes and status in (self.email_statuses or [])
+
+    def turnstile_ready(self):
+        return bool(self.turnstile_enabled and self.turnstile_site_key and self.turnstile_secret_key)
+
+    def turnstile_on_for(self, form_key):
+        """Is Turnstile switched on and configured for this form (see adminpanel/spam.py FORMS)?"""
+        return self.turnstile_ready() and (not self.turnstile_forms or form_key in self.turnstile_forms)
 
 
 class AdminSeen(models.Model):

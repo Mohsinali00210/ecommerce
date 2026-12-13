@@ -1,3 +1,4 @@
+{% load storefront_tags %}
 <style>
     .cat-strip {
         width: 100%;
@@ -96,11 +97,11 @@
 
                     <div class="cat-circle">
                         {% if category.image %}
-                            <img src="{{ category.image.url }}"
-                                 alt="{{ category.name }}">
+                            <img src="{% img_src category.image 400 %}" {% img_attrs category.image srcset=False %}
+                                 alt="{{ category.image_alt|default:category.name }}">
                         {% else %}
                             <img src="https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=200&q=80"
-                                 alt="{{ category.name }}">
+                                 alt="{{ category.image_alt|default:category.name }}">
                         {% endif %}
                     </div>
 
@@ -119,9 +120,9 @@
                    tabindex="-1">
                     <div class="cat-circle">
                         {% if category.image %}
-                            <img src="{{ category.image.url }}" alt="{{ category.name }}">
+                            <img src="{% img_src category.image 400 %}" {% img_attrs category.image srcset=False %} alt="{{ category.image_alt|default:category.name }}">
                         {% else %}
-                            <img src="https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=200&q=80" alt="{{ category.name }}">
+                            <img src="https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=200&q=80" alt="{{ category.image_alt|default:category.name }}">
                         {% endif %}
                     </div>
                     <span>{{ category.name }}</span>

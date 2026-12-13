@@ -5,10 +5,33 @@ import json
 from django.db import transaction
 
 MAX_CATEGORY_IMAGE_BYTES = 2 * 1024 * 1024
+# SEO fields editable from the category / brand modals (all optional: empty = automatic)
+SEO_MODAL_FIELDS = ['slug', 'meta_title', 'meta_description', 'focus_keyword', 'related_keywords', 'canonical_url',
+                    'og_title', 'og_description', 'noindex', 'image_alt', 'description']
+
+
+class SeoTextMixin:
+    """Tidy the SEO text fields (collapse spaces) before saving, and never touch a field the
+    form did not send: DRF reads a missing checkbox in a multipart PUT as False, which would
+    silently switch "hide from search engines" off whenever the old brand form is saved."""
+    def to_internal_value(self, data):
+        attrs = super().to_internal_value(data)
+        if hasattr(data, "keys") and "noindex" not in data:
+            attrs.pop("noindex", None)
+        return attrs
+
+    def validate_meta_title(self, value):
+        return " ".join((value or "").split())
+
+    def validate_meta_description(self, value):
+        return " ".join((value or "").split())
+
+    def validate_focus_keyword(self, value):
+        return " ".join((value or "").split())
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 
 
-class CategorySerializer(serializers.ModelSerializer):
+class CategorySerializer(SeoTextMixin, serializers.ModelSerializer):
     created_by_name = serializers.ReadOnlyField(source='created_by.full_name')
     children_count = serializers.SerializerMethodField()
     parent_name = serializers.ReadOnlyField(source='parent.name')
@@ -18,8 +41,9 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name',  'is_active', 'parent', 'parent_name', 'image',
             'is_deleted', 'created_at', 'created_by', 'created_by_name', 'children_count'
-        ]
-        read_only_fields = ['created_by', 'created_at', 'is_deleted']
+        ] + SEO_MODAL_FIELDS
+        # The address only changes on purpose in Marketing > SEO editor (which adds a 301 redirect)
+        read_only_fields = ['created_by', 'created_at', 'is_deleted', 'slug']
 
     def get_children_count(self, obj):
         annotated = getattr(obj, "active_children", None)
@@ -130,7 +154,7 @@ class AttributeTypesSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['is_active']
 
-class BrandSerializer(serializers.ModelSerializer):
+class BrandSerializer(SeoTextMixin, serializers.ModelSerializer):
     category_names = serializers.StringRelatedField(source='categories', many=True, read_only=True)
     categories = serializers.PrimaryKeyRelatedField(
         many=True, 
@@ -158,8 +182,8 @@ class BrandSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'logo', 'website', 'categories', 'category_names',
             'is_active', 'created_at', 'modified_at', 'created_by', 'modified_by'
-        ]
-        read_only_fields = ['created_by', 'modified_by']
+        ] + SEO_MODAL_FIELDS
+        read_only_fields = ['created_by', 'modified_by', 'slug']
 
 
 

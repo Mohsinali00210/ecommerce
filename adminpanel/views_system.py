@@ -22,6 +22,12 @@ from .models import Backup, StoreSettings
 class StoreSettingsForm(forms.ModelForm):
     email_statuses = forms.MultipleChoiceField(required=False, widget=forms.CheckboxSelectMultiple(
         attrs={"class": "form-check-input me-1"}))
+    turnstile_forms = forms.MultipleChoiceField(required=False, widget=forms.CheckboxSelectMultiple(
+        attrs={"class": "form-check-input me-1"}))
+    # Write-only: the saved secret is never sent back to the browser.
+    turnstile_secret_key = forms.CharField(required=False, strip=True, max_length=200,
+                                           widget=forms.PasswordInput(render_value=False,
+                                                                      attrs={"autocomplete": "new-password"}))
 
     class Meta:
         model = StoreSettings
@@ -29,12 +35,16 @@ class StoreSettingsForm(forms.ModelForm):
                   "bank_transfer_details", "online_payment_timeout_minutes",
                   "free_shipping_enabled", "free_shipping_threshold", "max_shipping_charge", "weight_shipping_enabled", "shipping_tax_percent",
                   "email_order_confirmation", "email_status_changes", "email_statuses", "email_admin_new_order",
-                  "backup_schedule_enabled", "backup_hour", "backup_keep", "backup_include_media"]
+                  "backup_schedule_enabled", "backup_hour", "backup_keep", "backup_include_media",
+                  "show_sold_count", "sold_count_min",
+                  "turnstile_enabled", "turnstile_site_key", "turnstile_secret_key", "turnstile_forms"]
         widgets = {"bank_transfer_details": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        for f in ("free_shipping_threshold", "max_shipping_charge", "shipping_tax_percent"):
+        from .spam import FORMS
+        self.fields["turnstile_forms"].choices = list(FORMS.items())
+        for f in ("free_shipping_threshold", "max_shipping_charge", "shipping_tax_percent", "sold_count_min"):
             self.fields[f].required = False
         from Web.models import Order
         self.fields["email_statuses"].choices = [c for c in Order.ORDER_STATUS if c[0] not in ("pending",)]
@@ -53,6 +63,10 @@ class StoreSettingsForm(forms.ModelForm):
         if v < 0 or v > 100:
             raise forms.ValidationError("Between 0 and 100.")
         return v
+
+    def clean_sold_count_min(self):
+        v = self.cleaned_data.get("sold_count_min")
+        return self.instance.sold_count_min if v is None else v      # not sent = keep the saved number
 
     def clean_free_shipping_threshold(self):
         v = self.cleaned_data.get("free_shipping_threshold")
@@ -76,8 +90,20 @@ class StoreSettingsForm(forms.ModelForm):
             raise forms.ValidationError("Use an hour from 0 to 23.")
         return h
 
+    def clean_turnstile_secret_key(self):
+        v = self.cleaned_data.get("turnstile_secret_key") or ""
+        return v or self.instance.turnstile_secret_key      # empty = keep the saved one
+
+    def clean_turnstile_site_key(self):
+        v = (self.cleaned_data.get("turnstile_site_key") or "").strip()
+        if v and not all(c.isalnum() or c in "-_" for c in v):
+            raise forms.ValidationError("Paste only the key (letters, numbers, - and _).")
+        return v
+
     def clean(self):
         data = super().clean()
+        if data.get("turnstile_enabled") and not (data.get("turnstile_site_key") and data.get("turnstile_secret_key")):
+            self.add_error("turnstile_enabled", "Enter both the site key and the secret key to switch Turnstile on.")
         if not (data.get("cod_enabled") or data.get("bank_transfer_enabled") or data.get("online_payments_enabled")):
             raise forms.ValidationError("Keep at least one payment method on, or customers can't check out.")
         if data.get("online_payments_enabled"):

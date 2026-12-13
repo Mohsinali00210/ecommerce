@@ -4,7 +4,10 @@
                survives Django changing the session key (sign-in, sign-out)
     addresses  Address(user=None, session_key=...)
     orders     Order(user=None, guest_name/email/phone); the session remembers its order ids so the
-               confirmation page and bank-receipt upload work; e-mails carry the private order link
+               confirmation page and bank-receipt upload work; e-mails carry the private order link.
+               The ids are also kept in a signed cookie (sz_go, 6 months) so "My Orders" keeps working
+               for the guest on this browser after the session ends or they sign out
+               (GuestOrdersCookieMiddleware below).
     sign-in    the guest cart is merged into the account cart (signals in accounts/signals.py)
 """
 from django.db.models import Q
@@ -68,17 +71,82 @@ def remember_address(request, address):
     request.session[SESSION_ADDRESSES] = ids
 
 
+COOKIE = "sz_go"
+COOKIE_AGE = 60 * 60 * 24 * 183
+COOKIE_SALT = "shanzee.guest-orders"
+MAX_REMEMBERED = 30
+
+
+def _cookie_ids(request):
+    from django.core import signing
+    raw = getattr(request, "COOKIES", {}).get(COOKIE)
+    if not raw:
+        return []
+    try:
+        value = signing.loads(raw, salt=COOKIE_SALT, max_age=COOKIE_AGE)
+    except signing.BadSignature:
+        return []
+    return [i for i in (value if isinstance(value, list) else []) if isinstance(i, int)]
+
+
+def guest_order_ids(request):
+    """Ids of guest orders placed (or verified) on this browser: session + signed cookie."""
+    ids = [i for i in (request.session.get(SESSION_ORDERS) or []) if isinstance(i, int)]
+    for i in _cookie_ids(request):
+        if i not in ids:
+            ids.append(i)
+    return ids[-MAX_REMEMBERED:]
+
+
 def remember_order(request, order):
-    ids = [i for i in request.session.get(SESSION_ORDERS, []) if isinstance(i, int)][-19:]
+    ids = [i for i in guest_order_ids(request) if i != order.pk][-(MAX_REMEMBERED - 1):]
     ids.append(order.pk)
     request.session[SESSION_ORDERS] = ids
+    if order.user_id is None:
+        request._sz_guest_orders = ids         # written to the cookie by the middleware
+
+
+def forget_orders(request):
+    """"Remove my orders from this browser" (shared / public computers)."""
+    request.session.pop(SESSION_ORDERS, None)
+    request._sz_guest_orders = []
 
 
 def owns_order(request, order):
     user = getattr(request, "user", None)
     if order.user_id:
         return bool(getattr(user, "is_authenticated", False) and order.user_id == user.pk)
-    return order.pk in (request.session.get(SESSION_ORDERS) or [])
+    return order.pk in guest_order_ids(request)
+
+
+def guest_orders(request):
+    """This browser's guest orders, newest first."""
+    from Web.models import Order
+    ids = guest_order_ids(request)
+    if not ids:
+        return Order.objects.none()
+    return (Order.objects.filter(pk__in=ids, user__isnull=True, is_deleted=False)
+            .prefetch_related("items__product__images", "items__variant").order_by("-created_at"))
+
+
+class GuestOrdersCookieMiddleware:
+    """Writes / clears the signed guest-orders cookie when a view changed the list."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        ids = getattr(request, "_sz_guest_orders", None)
+        if ids is not None:
+            from django.conf import settings
+            from django.core import signing
+            if ids:
+                response.set_cookie(COOKIE, signing.dumps([i for i in ids if isinstance(i, int)], salt=COOKIE_SALT),
+                                    max_age=COOKIE_AGE, samesite="Lax", secure=not settings.DEBUG, httponly=True)
+            else:
+                response.delete_cookie(COOKIE, samesite="Lax")
+        return response
 
 
 def merge_into_user(request, user):

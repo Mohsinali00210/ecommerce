@@ -116,6 +116,10 @@ class VisitorSession(GeoFields, DeviceFields):
     accept_language = models.CharField(max_length=100, blank=True)
     referrer_url = models.CharField(max_length=500, blank=True)
     traffic_source = models.CharField(max_length=12, blank=True, db_index=True)  # direct/search/social/referral/campaign/email
+    social_network = models.CharField(max_length=20, blank=True, db_index=True,
+                                      help_text="facebook / instagram / tiktok / whatsapp / youtube... (social visits)")
+    share_link = models.ForeignKey("ShareLink", on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="sessions", help_text="Visit started from a shared link")
     utm_source = models.CharField(max_length=100, blank=True)
     utm_medium = models.CharField(max_length=100, blank=True)
     utm_campaign = models.CharField(max_length=100, blank=True)
@@ -228,8 +232,44 @@ class OrderAudit(GeoFields, DeviceFields):
     shipping_city = models.CharField(max_length=100, blank=True)
     terms_version = models.CharField(max_length=40, blank=True,
                                      help_text="Terms / privacy policy the customer agreed to at checkout")
+    # Where the customer came from (last visit before the order / last shared link within 30 days)
+    traffic_source = models.CharField(max_length=12, blank=True, db_index=True)
+    social_network = models.CharField(max_length=20, blank=True, db_index=True)
+    share_link = models.ForeignKey("ShareLink", on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="order_audits")
     risk_flags = models.JSONField(default=list, blank=True)
     details = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return f"Audit for order {self.order_id}"
+
+
+class ShareLink(models.Model):
+    """One "Share" click on the shop (product page share menu). The shared address carries
+    ?sh=<token>, so the visits, carts, checkouts and orders it brings are counted here."""
+    NETWORKS = [("whatsapp", "WhatsApp"), ("facebook", "Facebook"), ("messenger", "Messenger"),
+                ("instagram", "Instagram"), ("tiktok", "TikTok"), ("x", "X / Twitter"), ("pinterest", "Pinterest"),
+                ("telegram", "Telegram"), ("email", "E-mail"), ("copy", "Copied link"), ("native", "Phone share menu"),
+                ("other", "Other")]
+    token = models.CharField(max_length=16, unique=True)
+    network = models.CharField(max_length=12, choices=NETWORKS, default="other", db_index=True)
+    product = models.ForeignKey("products.Product", on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="share_links")
+    page_url = models.CharField(max_length=500, blank=True)
+    visitor_id = models.CharField(max_length=36, blank=True, db_index=True, help_text="Who shared (browser id)")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Results (updated as they happen)
+    clicks = models.PositiveIntegerField(default=0, help_text="Visits that opened the shared link")
+    add_to_carts = models.PositiveIntegerField(default=0)
+    checkouts = models.PositiveIntegerField(default=0)
+    orders = models.PositiveIntegerField(default=0)
+    revenue = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    last_click_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.get_network_display()} share {self.token}"

@@ -9,6 +9,7 @@ import warnings
 from datetime import timedelta
 from pathlib import Path
 
+import sys
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -46,13 +47,18 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 SITE_URL = env("SITE_URL", "https://shanzee.com").rstrip("/")
+# One public address: www.shanzee.com (and http://) -> 301 -> https://shanzee.com (CanonicalHostMiddleware).
+# Empty = the host of SITE_URL. Set CANONICAL_HOST_REDIRECT=False if nginx already does it.
+CANONICAL_HOST = env("CANONICAL_HOST", "")
+CANONICAL_HOST_REDIRECT = env_bool("CANONICAL_HOST_REDIRECT", True)
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", "3600"))
+    # Browsers always use https:// for a year (only this host; sub-domains are not affected)
+    SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", "31536000"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
@@ -68,6 +74,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.humanize',
 
     'allauth',
     'allauth.account',
@@ -95,12 +102,15 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "accounts.error_logging.RequestIDMiddleware",
+    "shanzeeecommerce.middleware.CanonicalHostMiddleware",   # www. -> https://shanzee.com in one 301
     'django.middleware.security.SecurityMiddleware',
     "django.middleware.gzip.GZipMiddleware",        # smaller HTML/JSON (Django adds BREACH padding)
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
+    "storefront.redirects.RedirectMiddleware",     # 301 for moved pages, 410 for deleted products (404s only)
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    "Web.guest.GuestOrdersCookieMiddleware",        # guests keep "My Orders" on this browser (signed cookie)
     "accounts.error_logging.ErrorLogMiddleware",
     "adminpanel.session.AdminSessionMiddleware",   # idle / absolute timeout for staff
     "accounts.rbac.AdminAccessMiddleware",          # role-based access to admin URLs
@@ -193,6 +203,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "analytics.tasks.nightly_maintenance",
         "schedule": crontab(hour=3, minute=41),   # close sessions, mask old IPs, delete expired data
     },
+    "storefront-search-console": {
+        "task": "storefront.tasks.search_console_refresh",
+        "schedule": crontab(hour=6, minute=17),        # Search Console clicks / impressions, daily
+    },
+    "storefront-check-links": {
+        "task": "storefront.tasks.check_links",
+        "schedule": crontab(hour=2, minute=23, day_of_week="sun"),   # broken links report, weekly
+    },
     "couriers-sync-cities": {
         "task": "couriers.tasks.sync_all_cities",
         "schedule": crontab(hour=4, minute=17, day_of_week="mon"),
@@ -278,6 +296,14 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+# Hashed static file names (cache for a year in nginx, see STOREFRONT_SEO.md). Needs collectstatic on deploy;
+# off while running tests (no collected files there).
+STATIC_MANIFEST = env_bool("STATIC_MANIFEST", not DEBUG) and "test" not in sys.argv[1:2]
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "shanzeeecommerce.storage.ShopStaticStorage" if STATIC_MANIFEST
+                    else "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 # Never served by the web server: bank receipts etc. (served by permission-checked views)

@@ -25,6 +25,11 @@ class AnalyticsMiddleware:
             log.exception("analytics: could not read request")
             return self.get_response(request)
         request.analytics = info
+        try:
+            from . import shares
+            shares.on_request(request, info)        # ?sh=<token>: a shared link was opened
+        except Exception:
+            log.exception("analytics: shared link not recorded")
         token = tracking.current.set(info)
         try:
             response = self.get_response(request)
@@ -39,6 +44,10 @@ class AnalyticsMiddleware:
                                     samesite="Lax", secure=secure, httponly=True)
                 response.set_cookie(tracking.SESSION_COOKIE, info["session_id"], max_age=60 * 60 * 4,
                                     samesite="Lax", secure=secure, httponly=True)
+            if info.get("share_cookie"):
+                from . import shares
+                response.set_cookie(shares.COOKIE, info["share_cookie"], max_age=shares.COOKIE_AGE,
+                                    samesite="Lax", secure=not settings.DEBUG, httponly=True)
             return response
         finally:
             tracking.current.reset(token)

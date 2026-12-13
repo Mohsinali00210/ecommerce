@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.db.models import Sum
 from django.core.exceptions import ValidationError
 from products.models import Product, Category, ProductImage,Promotion,ProductQuestion,ProductReview  # adjust import path/names if different
+from products.images import url_for as optimized_url   # WebP copies of uploaded images
 
 # All of Cart, CartItem, WishToBuy, Notification, NotificationRecipient came from the
 # single models.py you sent — I'm assuming that app is called "orders". Change this
@@ -141,7 +142,8 @@ def build_variant_data(product, promo, sku=None):
     selected = None
     for v in variants:
         img_obj = v.image or next(iter(v.images.all()), None)
-        img_url = img_obj.image.url if img_obj and img_obj.image else None
+        # the 1600px WebP copy the main image uses (the original until the copies exist)
+        img_url = optimized_url(img_obj.image, 1600) if img_obj and img_obj.image else None
 
         vp = build_pricing(v.price, promo)
         entry = {
@@ -482,17 +484,26 @@ def search_products(request, category_slug=None, brand_slug=None):
     deals_only = request.GET.get("deals") == "1"          # "Find Best Deal"
     new_only = request.GET.get("new") == "1"              # "New Arrivals"
 
-    # Old links (?category=3 alone) -> the clean category URL, permanently
-    if category_slug is None and brand_slug is None and len(category_values) == 1             and str(category_values[0]).isdigit() and set(request.GET.keys()) <= {"category"}:
-        old = Category.objects.filter(pk=category_values[0], is_deleted=False).first()
-        if old and old.slug:
+    # One category picked (menu, home page, filter sidebar, old ?category=3 links) -> its clean
+    # address /category/<slug>/, keeping the other filters. Only keyword searches stay on /search-products/.
+    if category_slug is None and brand_slug is None and len(category_values) == 1 and not q:
+        value = str(category_values[0])
+        target = Category.objects.filter(**({"pk": int(value)} if value.isdigit() else {"slug": value}),
+                                         is_active=True, is_deleted=False).first()
+        if target and target.slug:
             from django.shortcuts import redirect
-            return redirect(old.get_absolute_url(), permanent=True)
+            rest = request.GET.copy()
+            rest.pop("category", None)
+            url = target.get_absolute_url() + (f"?{rest.urlencode()}" if rest else "")
+            return redirect(url, permanent=set(rest.keys()) <= {"page"})
 
     page_category = page_brand = None
+    subcategories = []
     if category_slug is not None:
         page_category = get_object_or_404(Category, slug=category_slug, is_active=True, is_deleted=False)
         category_values.append(page_category.slug)
+        # crawlable links to the sub-categories (no orphan category pages)
+        subcategories = list(page_category.children.filter(is_active=True, is_deleted=False).order_by("name")[:30])
     if brand_slug is not None:
         page_brand = get_object_or_404(Brand, slug=brand_slug, is_active=True, is_deleted=False)
         brand_values.append(page_brand.slug)
@@ -654,6 +665,7 @@ def search_products(request, category_slug=None, brand_slug=None):
         "selected_category_slugs": selected_category_slugs,
         "selected_brand_slugs": selected_brand_slugs,
         "page_category": page_category,
+        "subcategories": subcategories,
         "page_brand": page_brand,
         "deals_only": deals_only,
         "new_only": new_only,
@@ -747,6 +759,10 @@ import json
 @require_POST
 @ratelimit(key="user", rate="10/h", block=True)
 def submit_review(request):
+    from adminpanel import spam
+    spam_error = spam.check(request, "review")
+    if spam_error:
+        return JsonResponse({"success": False, "message": spam_error}, status=400)
     try:
         data = json.loads(request.body)
         product_id = data.get("product_id")
@@ -756,11 +772,19 @@ def submit_review(request):
         return JsonResponse({"success": False, "message": "Invalid request."}, status=400)
 
     if rating < 1 or rating > 5:
-        return JsonResponse({"success": False, "message": "Rating must be between 1 and 5."}, status=400)
-    if not comment:
-        return JsonResponse({"success": False, "message": "Please write a review comment."}, status=400)
+        return JsonResponse({"success": False, "field": "rating", "message": "Rating must be between 1 and 5."},
+                            status=400)
+    from django.core.exceptions import ValidationError as _VE
 
-    product = get_object_or_404(Product, id=product_id)
+    from adminpanel import validation
+    try:
+        comment = validation.text(comment, "Review", min_len=10, max_len=2000, max_links=1)
+    except _VE as exc:
+        return JsonResponse({"success": False, "field": "comment", "message": exc.messages[0]}, status=400)
+
+    if not str(product_id or "").isdigit():
+        return JsonResponse({"success": False, "message": "Invalid request."}, status=400)
+    product = get_object_or_404(Product, id=int(product_id), is_deleted=False)
 
     # Must have received a delivered order containing this product — same rule
     # as `can_review` in the PDP view, so it can't be bypassed via direct POST.
@@ -794,20 +818,28 @@ def submit_review(request):
 @require_POST
 @ratelimit(key="user", rate="10/h", block=True)
 def submit_question(request):
+    from adminpanel import spam
+    spam_error = spam.check(request, "question")
+    if spam_error:
+        return JsonResponse({"success": False, "message": spam_error}, status=400)
     try:
         data = json.loads(request.body)
         product_id = data.get("product_id")
-        print("product_id ",product_id)
         question = (data.get("question") or "").strip()
     except (ValueError, TypeError, json.JSONDecodeError):
         return JsonResponse({"success": False, "message": "Invalid request."}, status=400)
 
-    if len(question) < 5:
-        return JsonResponse({"success": False, "message": "Please enter a more complete question."}, status=400)
-    if len(question) > 1000:
-        return JsonResponse({"success": False, "message": "Question is too long."}, status=400)
+    from django.core.exceptions import ValidationError as _VE
 
-    product = get_object_or_404(Product, id=product_id)
+    from adminpanel import validation
+    try:
+        question = validation.text(question, "Question", min_len=5, max_len=1000, max_links=1)
+    except _VE as exc:
+        return JsonResponse({"success": False, "field": "question", "message": exc.messages[0]}, status=400)
+
+    if not str(product_id or "").isdigit():
+        return JsonResponse({"success": False, "message": "Invalid request."}, status=400)
+    product = get_object_or_404(Product, id=int(product_id), is_deleted=False)
 
     ProductQuestion.objects.create(
         product=product,
@@ -1260,21 +1292,23 @@ def ProductDetails(request, slug, sku=None):
         )
     wishlist_id_set = set(wishlist_ids)
 
-    # ---- Related products: same promo logic as home / search ----
-    related_products = list(with_review_stats(
-        Product.objects
-        .filter(
-            category__in=product.category.filter(is_active=True, is_deleted=False),
-            brand=product.brand,
-            is_active=True,
-            is_deleted=False,
-            status="active",
-        )
-        .exclude(id=product.id)
-        .distinct()
-        .order_by("-sold")
-        .prefetch_related("images", active_promo_prefetch(now))[:5]
-    ))
+    # ---- Related products: same category, same brand first, then the rest of the category ----
+    # (every product links to up to 8 others, so no product page is an orphan)
+    from storefront.seo import primary_category
+    main_category = primary_category(product)
+    live_cats = product.category.filter(is_active=True, is_deleted=False)
+    related_base = (Product.objects.filter(category__in=live_cats, is_active=True, is_deleted=False, status="active")
+                    .exclude(id=product.id).distinct())
+    related_ids = list(related_base.filter(brand=product.brand).order_by("-sold", "-id")
+                       .values_list("id", flat=True)[:8]) if product.brand_id else []
+    if len(related_ids) < 8:
+        related_ids += list(related_base.exclude(id__in=related_ids).order_by("-sold", "-id")
+                            .values_list("id", flat=True)[:8 - len(related_ids)])
+    order = {pk: i for i, pk in enumerate(related_ids)}
+    related_products = sorted(with_review_stats(
+        Product.objects.filter(id__in=related_ids)
+        .prefetch_related("images", active_promo_prefetch(now))
+    ), key=lambda p: order[p.id])
     apply_promotion_info(related_products)   # sets promotion / final_price / has_discount / discount_percent
     for prd in related_products:
         prd.pricing = build_pricing(prd.price, prd.promotion)   # keeps existing templates working
@@ -1308,7 +1342,8 @@ def ProductDetails(request, slug, sku=None):
 
         # Variant image: the dedicated FK first, then the first image in its gallery
         img_obj = v.image or next(iter(v.images.all()), None)
-        img_url = img_obj.image.url if img_obj and img_obj.image else None
+        # the 1600px WebP copy the main image uses (the original until the copies exist)
+        img_url = optimized_url(img_obj.image, 1600) if img_obj and img_obj.image else None
 
         entry = {
             "id": v.id,
@@ -1348,6 +1383,7 @@ def ProductDetails(request, slug, sku=None):
         "options": product.variant_options.order_by("option_name", "id") if picker else product.variant_options.none(),
         "show_variant_picker": picker,
         "related_products": related_products,
+        "main_category": main_category,
         "Reviews": Reviews,
         "Questions": Questions,
         "can_review": can_review,
@@ -1635,8 +1671,9 @@ def MyCart(request):
     return render(request, "home/cart.html", context)
 from Web.models import OrderRequest, Order
 
-@login_required
 def MyOrders(request):
+    if not request.user.is_authenticated:
+        return guest_orders_page(request)
     type_filter = request.GET.get("f", "")
 
     orders = (
@@ -1651,8 +1688,45 @@ def MyOrders(request):
         "type_filter":type_filter
     })
 
-@login_required
+def guest_orders_page(request):
+    """Signed-out visitors: the guest orders placed (or verified) on this browser - no account needed."""
+    from django.contrib import messages
+    from django.contrib.auth.views import redirect_to_login
+    from django.shortcuts import redirect
+    from django.urls import reverse
+
+    from Web import guest
+    from Web.order_emails import order_token
+    if request.method == "POST" and request.POST.get("action") == "forget":
+        guest.forget_orders(request)
+        messages.success(request, "Your orders were removed from this browser. "
+                                  "You can still open them from your order e-mails.")
+        return redirect("home:Orders")
+    orders = list(guest.guest_orders(request))
+    if not orders and not guest.enabled():
+        return redirect_to_login(request.get_full_path())
+    for o in orders:
+        o.public_url = reverse("order_public", args=[order_token(o)])
+    return render(request, "home/guest_orders.html", {"orders": orders})
+
+
 def OrderDetail(request, order_number):
+    if not request.user.is_authenticated:
+        # A guest order opened on the browser that placed it -> its private page; anything else -> sign in
+        from django.shortcuts import redirect
+
+        from Web import guest
+        from Web.order_emails import order_token
+        order = Order.objects.filter(order_number=order_number, user__isnull=True, is_deleted=False).first()
+        if order is not None and guest.owns_order(request, order):
+            return redirect("order_public", order_token(order))
+        from django.contrib.auth.views import redirect_to_login
+        return redirect_to_login(request.get_full_path())
+    return _order_detail_account(request, order_number)
+
+
+@login_required
+def _order_detail_account(request, order_number):
     order = get_object_or_404(
         Order.objects
         .select_related("user", "shipping_address", "billing_address")
@@ -2216,6 +2290,7 @@ def Contact(request):
 
     data = {}
     error = None
+    errors = {}
 
     if request.method == "POST":
 
@@ -2242,22 +2317,31 @@ def Contact(request):
             "support_type": support_type,
         }
 
-        if not name or not email or not subject or not message:
-            error = "All required fields must be filled."
-        elif support_type not in dict(SupportTicket.SUPPORT_CHOICES):
-            error = "Please choose a valid support type."
-        elif attachment_error:
-            error = attachment_error
-        elif len(message) > 5000 or len(subject) > 200:
-            error = "Please keep the message shorter."
+        from adminpanel import spam
+        from adminpanel import validation as v
+        values, errors = v.collect({
+            "name": lambda: v.person_name(name),
+            "email": lambda: v.email(email),
+            "subject": lambda: v.text(subject, "Subject", min_len=3, max_len=200, max_links=0, single_line=True),
+            "message": lambda: v.text(message, "Message", min_len=10, max_len=5000, max_links=3),
+        })
+        if support_type not in dict(SupportTicket.SUPPORT_CHOICES):
+            errors["support_type"] = "Please choose a topic."
+        if attachment_error:
+            errors["attachment"] = attachment_error
+        spam_error = spam.check(request, "contact")
+        if spam_error:
+            error = spam_error
+        elif errors:
+            error = "Please correct the highlighted fields."
         else:
             SupportTicket.objects.create(
                 user=request.user if request.user.is_authenticated else None,
-                name=name,
-                email=email,
+                name=values["name"],
+                email=values["email"],
                 support_type=support_type,
-                subject=subject,
-                message=message,
+                subject=values["subject"],
+                message=values["message"],
                 attachment=attachment
             )
             messages.success(
@@ -2268,6 +2352,7 @@ def Contact(request):
 
     return render(request, "home/Contact.html", {
         "error": error,
+        "errors": errors,
         "data": data,
         "support_choices": SupportTicket.SUPPORT_CHOICES,
     })
@@ -2432,7 +2517,8 @@ def blog_list(request):
     category_slug = request.GET.get("category", "")
     tag_slug = request.GET.get("tag", "")
 
-    posts = BlogPost.objects.filter(status="published").select_related("author", "category").prefetch_related("tags")
+    posts = (BlogPost.objects.filter(status="published", is_deleted=False)
+             .select_related("author", "category").prefetch_related("tags"))
 
     if q:
         posts = posts.filter(
@@ -2452,7 +2538,7 @@ def blog_list(request):
     page_obj = paginator.get_page(request.GET.get("page"))
 
     categories = BlogCategory.objects.filter(posts__status="published").distinct().order_by("name")
-    recent_posts = BlogPost.objects.filter(status="published").order_by("-published_at")[:5]
+    recent_posts = BlogPost.objects.filter(status="published", is_deleted=False).order_by("-published_at")[:5]
     popular_tags = BTag.objects.filter(blog_posts__status="published").distinct().order_by("name")[:20]
 
     return render(request, "home/Blog.html", {
@@ -2471,7 +2557,7 @@ def blog_list(request):
 def blog_detail(request, slug):
     post = get_object_or_404(
         BlogPost.objects.select_related("author", "category").prefetch_related("tags"),
-        slug=slug, status="published"
+        slug=slug, status="published", is_deleted=False
     )
 
     # Naive view counter — fine for a low/medium traffic blog; move to a
@@ -2479,25 +2565,66 @@ def blog_detail(request, slug):
     BlogPost.objects.filter(pk=post.pk).update(views=post.views + 1)
 
     related_posts = (
-        BlogPost.objects.filter(status="published", category=post.category)
+        BlogPost.objects.filter(status="published", is_deleted=False, category=post.category)
         .exclude(pk=post.pk)
         .order_by("-published_at")[:3]
     )
     if not related_posts and post.tags.exists():
         related_posts = (
-            BlogPost.objects.filter(status="published", tags__in=post.tags.all())
+            BlogPost.objects.filter(status="published", is_deleted=False, tags__in=post.tags.all())
             .exclude(pk=post.pk)
             .distinct()
             .order_by("-published_at")[:3]
         )
 
-    recent_posts = BlogPost.objects.filter(status="published").exclude(pk=post.pk).order_by("-published_at")[:5]
+    recent_posts = (BlogPost.objects.filter(status="published", is_deleted=False).exclude(pk=post.pk)
+                    .order_by("-published_at")[:5])
+    story_products, story_categories = blog_shop_links(post)
 
     return render(request, "home/BlogDetail.html", {
         "post": post,
         "related_posts": related_posts,
         "recent_posts": recent_posts,
+        "story_products": story_products,
+        "story_categories": story_categories,
     })
+
+
+def blog_shop_links(post, limit=4):
+    """Products and categories a blog post links to ("Shop the story"): matched on the post's focus /
+    related keywords and tags; best sellers when nothing matches, so every post links into the shop."""
+    from storefront import seo_defaults
+    words = []
+    for w in seo_defaults.keyword_list(post) + [t.name for t in post.tags.all()]:
+        w = " ".join(str(w).replace("-", " ").split()).lower()
+        if len(w) >= 3 and w not in words:
+            words.append(w)
+    words = words[:8]
+    live = Product.objects.filter(is_active=True, is_deleted=False, status="active")
+    products = []
+    if words:
+        match = Q()
+        for w in words:
+            match |= Q(name__icontains=w) | Q(focus_keywords__icontains=w) | Q(tags__name__iexact=w)
+        ids = list(live.filter(match).distinct().order_by("-sold", "-id").values_list("id", flat=True)[:limit])
+        products = list(with_review_stats(live.filter(id__in=ids)).order_by("-sold", "-id")
+                        .prefetch_related("images", active_promo_prefetch(timezone.now())))
+    if len(products) < limit:
+        products += list(with_review_stats(live.exclude(id__in=[p.id for p in products])).order_by("-sold", "-id")
+                         .prefetch_related("images", active_promo_prefetch(timezone.now()))[:limit - len(products)])
+    apply_promotion_info(products)
+    for prd in products:
+        prd.pricing = build_pricing(prd.price, prd.promotion)
+    cats = Category.objects.filter(is_active=True, is_deleted=False)
+    cat_list = []
+    if words:
+        match = Q()
+        for w in words:
+            match |= Q(name__icontains=w) | Q(focus_keyword__icontains=w)
+        cat_list = list(cats.filter(match).order_by("name")[:6])
+    if not cat_list:
+        cat_list = list(cats.filter(parent__isnull=True).order_by("name")[:6])
+    return products, cat_list
 
 from django.db.models import Q, OuterRef, Subquery, Value, BooleanField
 from django.db.models.functions import Coalesce
@@ -2764,10 +2891,101 @@ class TrackOrderAPIView(APIView):
                 status=drf_status.HTTP_404_NOT_FOUND,
             )
  
-        data = TrackOrderSerializer(order, context={"request": request}).data
-        return Response({"success": True, "order": data})
- 
- 
+        return Response(track_payload(request, order))
+
+
+def track_access(request, order):
+    """"full" for the order's owner, else "limited" (see TrackOrderSerializer.to_representation).
+    Owner = signed in to the account that placed it, or - for guest orders - the browser that
+    placed it or that verified the phone number / e-mail used for it."""
+    from Web import guest
+    user = request.user
+    if order.user_id:
+        return "full" if (user.is_authenticated and order.user_id == user.pk) else "limited"
+    return "full" if guest.owns_order(request, order) else "limited"
+
+
+def track_payload(request, order):
+    access = track_access(request, order)
+    data = TrackOrderSerializer(order, context={"request": request, "access": access}).data
+    out = {"success": True, "order": data}
+    if access != "full":
+        if order.user_id:
+            out["notice"] = ("This order belongs to a different account. Sign in to that account to see its items "
+                             "and details." if request.user.is_authenticated else
+                             "Sign in to the account that placed this order to see its items, payment and "
+                             "delivery address.")
+            out["can_sign_in"] = not request.user.is_authenticated
+        else:
+            out["notice"] = ("Showing delivery progress only. To see the items, payment and address, confirm the "
+                             "phone number or e-mail used for this order.")
+            out["can_verify"] = True
+    return out
+
+
+def _digits(value):
+    d = "".join(c for c in str(value or "") if c.isdigit())
+    return d[-10:]          # 0300 1234567 / +92 300 1234567 / 923001234567 -> 3001234567
+
+
+VERIFY_MAX_ATTEMPTS = 5     # per order per hour, on top of the per-IP limit
+
+
+@method_decorator(ratelimit(key="ip", rate="10/15m", block=True), name="dispatch")
+class TrackOrderVerifyAPIView(APIView):
+    """POST {"q": order/tracking number, "contact": phone or e-mail} -> full details of a GUEST order.
+    Orders of registered customers are only shown in full to that signed-in account."""
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [AllowAny]
+    throttle_classes = [TrackOrderThrottle]
+
+    def post(self, request):
+        from django.core.cache import cache
+
+        from adminpanel import spam
+        from Web import guest
+        problem = spam.check(request, "track_verify")
+        if problem:
+            return Response({"success": False, "message": problem}, status=drf_status.HTTP_400_BAD_REQUEST)
+        number = str(request.data.get("q") or "").strip()[:100]
+        contact = str(request.data.get("contact") or "").strip()[:254]
+        if not number or not contact:
+            return Response({"success": False, "message": "Enter the order number and your phone number or e-mail."},
+                            status=drf_status.HTTP_400_BAD_REQUEST)
+        order = (Order.objects.filter(is_deleted=False)  # noqa: F821
+                 .filter(Q(order_number__iexact=number) | Q(tracking_number__iexact=number))
+                 .select_related("shipping_address", "user")
+                 .prefetch_related("items__product__images", "items__variant").first())
+        fail = Response({"success": False, "message": "That doesn't match the details of this order."},
+                        status=drf_status.HTTP_400_BAD_REQUEST)
+        if order is None:
+            return fail
+        if order.user_id:
+            return Response({"success": False, "message": "This order belongs to an account. Please sign in to "
+                                                          "that account to see it."},
+                            status=drf_status.HTTP_403_FORBIDDEN)
+        key = f"track_verify_{order.pk}"
+        tries = cache.get(key, 0)
+        if tries >= VERIFY_MAX_ATTEMPTS:
+            return Response({"success": False, "message": "Too many attempts for this order. Try again in an hour "
+                                                          "or open the link in your order e-mail."},
+                            status=drf_status.HTTP_429_TOO_MANY_REQUESTS)
+        ok = False
+        if "@" in contact:
+            ok = bool(order.customer_email) and contact.lower() == order.customer_email.strip().lower()
+        else:
+            want = _digits(order.customer_phone)
+            ok = len(want) >= 9 and _digits(contact) == want
+        if not ok:
+            cache.set(key, tries + 1, 3600)
+            from accounts.error_logging import security_event
+            security_event("track_verify_failed", request, severity="INFO", order=order.order_number)
+            return fail
+        cache.delete(key)
+        guest.remember_order(request, order)       # now listed under "My Orders" on this browser
+        return Response(track_payload(request, order))
+
+
 class TrackOrderPageView(TemplateView):
     template_name = "orders/track_order.html"
 

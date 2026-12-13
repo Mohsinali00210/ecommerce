@@ -1,0 +1,68 @@
+{% if on %}
+<style>
+  .sz-cc{position:fixed;left:12px;right:12px;bottom:12px;z-index:1085;max-width:720px;margin:0 auto;background:var(--surface,#fff);color:var(--ink,#1d1d1f);
+    border:1px solid var(--border,#e5e5e5);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:16px 18px;font-size:.9rem}
+  .sz-cc[hidden]{display:none}
+  .sz-cc h2{font-size:1rem;margin:0 0 4px;font-weight:700}
+  .sz-cc p{margin:0 0 12px;line-height:1.45}
+  .sz-cc .sz-cc-btns{display:flex;flex-wrap:wrap;gap:8px}
+  .sz-cc .sz-cc-btns .btn{min-height:44px;flex:1 1 auto}
+  .sz-cc .sz-cc-opts{border-top:1px solid var(--border,#e5e5e5);margin:4px 0 12px;padding-top:10px}
+  .sz-cc .sz-cc-opts label{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}
+  .sz-cc .sz-cc-opts small{display:block;color:var(--muted,#6b6b6b)}
+  @media (max-width:575px){.sz-cc{bottom:calc(64px + env(safe-area-inset-bottom));left:8px;right:8px;padding:14px}}
+</style>
+<div class="sz-cc" id="szCookie" role="dialog" aria-live="polite" aria-labelledby="szCookieTitle" {% if choice is not None %}hidden{% endif %}>
+  <h2 id="szCookieTitle">Cookies on Shan Zee</h2>
+  <p>{{ text }} <a href="{% url 'storefront_privacy' %}#cookies">Learn more</a></p>
+  <div class="sz-cc-opts" id="szCookieOpts" hidden>
+    <label><input type="checkbox" class="form-check-input mt-1" checked disabled>
+      <span><b>Necessary</b><small>Sign-in, cart, checkout, security and our own visit statistics. Always on.</small></span></label>
+    <label><input type="checkbox" class="form-check-input mt-1" id="szCcA" {% if choice.analytics %}checked{% endif %}>
+      <span><b>Analytics</b><small>Google Analytics: how visitors use the shop, so we can improve it.</small></span></label>
+    <label><input type="checkbox" class="form-check-input mt-1" id="szCcM" {% if choice.marketing %}checked{% endif %}>
+      <span><b>Marketing</b><small>Facebook / Instagram (Meta) and similar ad tags: measure our ads and show relevant offers.</small></span></label>
+  </div>
+  <div class="sz-cc-btns">
+    <button type="button" class="btn btn-brass" data-cc="all">Accept all</button>
+    <button type="button" class="btn btn-outline-ink" data-cc="necessary">Necessary only</button>
+    <button type="button" class="btn btn-link text-decoration-none" data-cc="custom" id="szCcCustom">Choose</button>
+  </div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById("szCookie"), opts = document.getElementById("szCookieOpts");
+  var custom = document.getElementById("szCcCustom");
+  function write(v) {
+    var secure = location.protocol === "https:" ? ";Secure" : "";
+    document.cookie = "{{ cookie }}=" + v + ";path=/;max-age={{ max_age }};SameSite=Lax" + secure;
+  }
+  function apply(a, m) {
+    if (window.gtag) gtag("consent", "update", {
+      analytics_storage: a ? "granted" : "denied", ad_storage: m ? "granted" : "denied",
+      ad_user_data: m ? "granted" : "denied", ad_personalization: m ? "granted" : "denied"});
+    if (window.fbq) fbq("consent", m ? "grant" : "revoke");
+    try { document.dispatchEvent(new CustomEvent("sz:consent", {detail: {analytics: a, marketing: m}})); } catch (e) {}
+  }
+  function save(a, m) {
+    write(a && m ? "all" : (!a && !m ? "necessary" : "a" + (a ? 1 : 0) + "m" + (m ? 1 : 0)));
+    apply(a, m);
+    box.hidden = true;
+  }
+  box.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-cc]");
+    if (!b) return;
+    var kind = b.getAttribute("data-cc");
+    if (kind === "all") return save(true, true);
+    if (kind === "necessary") return save(false, false);
+    if (opts.hidden) { opts.hidden = false; custom.textContent = "Save my choice"; return; }
+    save(document.getElementById("szCcA").checked, document.getElementById("szCcM").checked);
+  });
+  window.SZConsent = { open: function () { box.hidden = false; opts.hidden = false; custom.textContent = "Save my choice"; } };
+  document.addEventListener("click", function (e) {
+    var l = e.target.closest("[data-cookie-settings]");
+    if (l) { e.preventDefault(); window.SZConsent.open(); }
+  });
+})();
+</script>
+{% endif %}

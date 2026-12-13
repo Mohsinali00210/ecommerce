@@ -7,6 +7,8 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from .seo_fields import SeoExtra, SeoFields
+
 # class Category(models.Model):
 #     name = models.CharField(max_length=100, unique=True)
 #     is_active = models.BooleanField(default=True)
@@ -40,7 +42,7 @@ def unique_slug(model, name, pk=None, field="slug", fallback="item"):
         n += 1
     return slug
 
-class Category(models.Model):
+class Category(SeoFields, models.Model):
     name = models.CharField(max_length=100)
     slug = models.SlugField(max_length=120, unique=True, blank=True, allow_unicode=True,
                             help_text="Used in the URL /category/<slug>/ (made from the name when empty)")
@@ -170,7 +172,7 @@ class ProductAttribute(models.Model):
 from django.db import models
 from django.conf import settings
 
-class Brand(models.Model):
+class Brand(SeoFields, models.Model):
     name = models.CharField(max_length=100, unique=True)
     slug = models.SlugField(max_length=120, unique=True, blank=True, allow_unicode=True,
                             help_text="Used in the URL /brand/<slug>/ (made from the name when empty)")
@@ -472,7 +474,7 @@ class InventorySettings(models.Model):
 
 from django.db.models import Sum
 
-class Product(BaseAuditModel):
+class Product(SeoExtra, BaseAuditModel):
     def validate_video_size(value):
         filesize = value.size
         if filesize > 50 * 1024 * 1024: # 20MB limit
@@ -556,6 +558,15 @@ class Product(BaseAuditModel):
     qoute = models.CharField( max_length=200, null=True, blank=True)
 
     size_chart = models.ForeignKey('SizeChart', on_delete=models.SET_NULL, null=True, blank=True, related_name='products')
+
+    class Meta:
+        indexes = [
+            # every shop listing filters on these three
+            models.Index(fields=["is_deleted", "is_active", "status"], name="product_public_idx"),
+            models.Index(fields=["-sold"], name="product_sold_idx"),            # best sellers
+            models.Index(fields=["-created_at"], name="product_created_idx"),   # new arrivals
+        ]
+
     def get_price_for_promotion(self, promotion):
         return promotion.get_discounted_price(self.price)
 

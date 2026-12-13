@@ -116,3 +116,28 @@ def meta_purchase(sender, instance, created, raw=False, **kwargs):
             import logging
             logging.getLogger("storefront.meta").exception("Purchase event failed")
     transaction.on_commit(fire)
+
+
+# ---------------------------------------------------------------------------
+# Sitemap cache: rebuilt on the next request after anything public changes
+# ---------------------------------------------------------------------------
+from django.db.models.signals import post_delete  # noqa: E402
+
+SITEMAP_SOURCES = ("products.Product", "products.ProductImage", "products.Category", "products.Brand",
+                   "UserPanel.BlogPost", "storefront.StorePage", "storefront.SeoSettings")
+
+
+def _bust_sitemaps(sender, raw=False, **kwargs):
+    if raw:
+        return
+    try:
+        from .sitemaps import bust
+        bust()
+    except Exception:  # a cache outage must never block saving
+        import logging
+        logging.getLogger("storefront.sitemaps").exception("Could not refresh the sitemap cache")
+
+
+for _model in SITEMAP_SOURCES:
+    post_save.connect(_bust_sitemaps, sender=_model, dispatch_uid=f"sitemap_bust_save_{_model}")
+    post_delete.connect(_bust_sitemaps, sender=_model, dispatch_uid=f"sitemap_bust_delete_{_model}")

@@ -24,6 +24,16 @@ def submit_all_urls(user_id=None):
 
 
 @shared_task(ignore_result=True)
+def search_console_refresh():
+    """Daily: download Search Console clicks / impressions (only when the property is set)."""
+    from .models import SeoSettings
+    s = SeoSettings.get()
+    if s.search_console_property and s.google_service_account:
+        from . import search_console
+        search_console.fetch()
+
+
+@shared_task(ignore_result=True)
 def merchant_sync_product(product_id):
     from .merchant import sync_product
     sync_product(product_id)
@@ -42,3 +52,14 @@ def merchant_sync_all(user_id=None):
 def meta_send_event(event):
     from .meta import send_capi
     send_capi([event])
+
+
+@shared_task(ignore_result=True, soft_time_limit=3 * 3600)
+def check_links(run_id=None, external=False):
+    """Weekly broken link check (and the "Check now" button in Admin > SEO > Broken links)."""
+    from . import linkcheck
+    from .models import LinkCheckRun
+    run = LinkCheckRun.objects.filter(pk=run_id).first() if run_id else None
+    if run is None and linkcheck.busy():
+        return
+    linkcheck.run(external=external, run_obj=run, started_by="" if run is None else run.started_by)

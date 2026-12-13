@@ -58,7 +58,7 @@ sqlparse==0.5.5
 Twisted==25.5.0
 txaio==25.12.2
 typing_extensions==4.15.0
-tzdata==2025.3
+tzdata>=2026.2
 tzlocal==5.4.5
 ujson==5.12.0
 uritemplate==4.2.0

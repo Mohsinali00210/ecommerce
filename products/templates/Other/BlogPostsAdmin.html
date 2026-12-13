@@ -88,7 +88,9 @@
 
                     <div class="col-12">
                         <label class="form-label">Content</label>
-                        <textarea class="form-control form-control-sm" id="PostContent" rows="8"></textarea>
+                        <textarea class="form-control form-control-sm" id="PostContent" rows="12"></textarea>
+                        <div class="form-text small">Blank line = new paragraph · <code>## Heading</code> · <code>- bullet</code> · <code>**bold**</code> ·
+                          link to the shop: <code>[lawn suits](/category/lawn/)</code> or <code>[this suit](/product/slug/)</code>. Products and categories matching the post's tags / focus keyword are also shown under it (“Shop the story”).</div>
                     </div>
 
                     <div class="col-12">
@@ -162,25 +164,27 @@ function getBlogPosts() {
     .then(res => res.json())
     .then(data => {
         let innerHtml = "";
-
+        window.blogPostsById = {};
         data.forEach(function (item) {
+            window.blogPostsById[item.id] = item;
             const statusBadge = item.status === "published"
                 ? `<span class="badge bg-success">Published</span>`
                 : `<span class="badge bg-secondary">Draft</span>`;
 
             innerHtml += `
                 <tr>
-                    <td><img src="${item.featured_image || ''}" width="48" height="48" class="rounded border" style="object-fit:cover;"></td>
-                    <td>${item.title}</td>
-                    <td>${item.category_name || '<span class="text-muted">&mdash;</span>'}</td>
+                    <td>${item.featured_image ? `<img src="${Admin.esc(item.featured_image)}" width="48" height="48" class="rounded border" style="object-fit:cover;" alt="">` : ''}</td>
+                    <td>${Admin.esc(item.title)}</td>
+                    <td>${item.category_name ? Admin.esc(item.category_name) : '<span class="text-muted">&mdash;</span>'}</td>
                     <td>${statusBadge}</td>
                     <td>${item.views || 0}</td>
                     <td>${item.published_at ? new Date(item.published_at).toLocaleDateString() : '<span class="text-muted">&mdash;</span>'}</td>
                     <td>
                         <div class="btn-group btn-group-sm">
-                            <button class="btn btn-outline-secondary" onclick='fillBlogPostModal(${JSON.stringify(item)})' data-bs-toggle="modal" data-bs-target="#addBlogPostModal">
+                            <button class="btn btn-outline-secondary" onclick="fillBlogPostModal(window.blogPostsById[${Number(item.id)}])" data-bs-toggle="modal" data-bs-target="#addBlogPostModal" title="Edit">
                                 <i class="bi bi-pencil"></i>
                             </button>
+                            <a class="btn btn-outline-primary" href="{% url 'storefront_seo_bulk' 'post' %}${Number(item.id)}/" title="SEO: title, description, focus keyword, image alt">SEO</a>
                             <button class="btn btn-outline-danger" onclick="deleteBlogPost(${item.id})">
                                 <i class="bi bi-trash"></i>
                             </button>

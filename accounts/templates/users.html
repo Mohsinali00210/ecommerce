@@ -30,23 +30,8 @@
 </div>
 
 <script>
- fetch('{% url 'token_obtain_pair' %}', {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                email: "mohsinali@gmail.com",
-                password: "Today@123"
-            })
-            })
-            .then(res => res.json())
-            .then(data => {
-                TOKEN=data.access;
-            // Save access token
-            sessionStorage.setItem("access_token", data.access);
-            })
-            .catch(err => console.error(err));
+ // The page uses the signed-in staff member's own API token (templates/base.html).
+
     const USER_API = `${window.location.origin}/Adminpanel/Products/api/v1/users/`;
 
 getUsers();

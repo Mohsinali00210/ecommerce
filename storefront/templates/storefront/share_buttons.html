@@ -1,0 +1,95 @@
+{# Share menu. Every link gets ?sh=<id>&utm_source=<network> so Analytics > Social & shares can count visits, carts and orders from it. #}
+<div class="dropdown sz-share" data-share-url="{{ url }}" data-share-title="{{ title }}" data-share-product="{{ product_id }}" data-share-image="{{ image }}">
+  <button class="btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Share this product" title="Share">
+    <i class="bi bi-share"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end shadow-sm sz-share-menu">
+    <li class="dropdown-header">Share with friends</li>
+    <li><button class="dropdown-item" type="button" data-net="whatsapp"><i class="bi bi-whatsapp me-2" style="color:#25D366"></i>WhatsApp</button></li>
+    <li><button class="dropdown-item" type="button" data-net="facebook"><i class="bi bi-facebook me-2" style="color:#1877F2"></i>Facebook</button></li>
+    <li><button class="dropdown-item" type="button" data-net="instagram"><i class="bi bi-instagram me-2" style="color:#E4405F"></i>Instagram</button></li>
+    <li><button class="dropdown-item" type="button" data-net="tiktok"><i class="bi bi-tiktok me-2"></i>TikTok</button></li>
+    <li><button class="dropdown-item" type="button" data-net="messenger"><i class="bi bi-messenger me-2" style="color:#0084FF"></i>Messenger</button></li>
+    <li><button class="dropdown-item" type="button" data-net="x"><i class="bi bi-twitter-x me-2"></i>X (Twitter)</button></li>
+    <li><button class="dropdown-item" type="button" data-net="pinterest"><i class="bi bi-pinterest me-2" style="color:#E60023"></i>Pinterest</button></li>
+    <li><button class="dropdown-item" type="button" data-net="telegram"><i class="bi bi-telegram me-2" style="color:#26A5E4"></i>Telegram</button></li>
+    <li><button class="dropdown-item" type="button" data-net="email"><i class="bi bi-envelope me-2"></i>E-mail</button></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><button class="dropdown-item" type="button" data-net="copy"><i class="bi bi-link-45deg me-2"></i>Copy link</button></li>
+    <li class="sz-share-native" hidden><button class="dropdown-item" type="button" data-net="native"><i class="bi bi-three-dots me-2"></i>More apps&hellip;</button></li>
+  </ul>
+</div>
+<script>
+(function () {
+  if (window.__szShare) return;
+  window.__szShare = true;
+  var CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  function token() {
+    var a = new Uint8Array(12), out = "";
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    for (var i = 0; i < a.length; i++) out += CHARS[a[i] % CHARS.length];
+    return out;
+  }
+  function link(base, net, t) {
+    var u = new URL(base, location.origin);
+    u.searchParams.set("sh", t);
+    u.searchParams.set("utm_source", net === "native" ? "share" : net);
+    u.searchParams.set("utm_medium", net === "email" ? "email" : "social");
+    u.searchParams.set("utm_campaign", "product_share");
+    return u.toString();
+  }
+  function beacon(t, net, box) {
+    try {
+      fetch("{% url 'analytics_share' %}", {method: "POST", keepalive: true, credentials: "same-origin",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({t: t, n: net, p: box.dataset.shareProduct || "", u: location.pathname})});
+    } catch (e) {}
+  }
+  function toast(msg) {
+    if (window.showToast) return window.showToast(msg, "success");
+    var d = document.createElement("div");
+    d.textContent = msg;
+    d.setAttribute("role", "status");
+    d.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:10px 16px;border-radius:10px;z-index:2000;font-size:.9rem;max-width:90vw;text-align:center";
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 3200);
+  }
+  function copy(text, msg) {
+    var done = function () { toast(msg); };
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(done, function () { prompt("Copy this link:", text); });
+    prompt("Copy this link:", text);
+  }
+  function popup(url) {
+    var w = window.open(url, "_blank", "width=640,height=560");   // ("noopener" would make it return null)
+    if (w) { try { w.opener = null; } catch (e) {} } else { location.href = url; }
+  }
+  if (navigator.share) document.querySelectorAll(".sz-share-native").forEach(function (li) { li.hidden = false; });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".sz-share [data-net]");
+    if (!b) return;
+    var box = b.closest(".sz-share"), net = b.dataset.net, t = token();
+    var url = link(box.dataset.shareUrl || location.href, net, t), title = box.dataset.shareTitle || document.title;
+    var enc = encodeURIComponent;
+    beacon(t, net, box);
+    switch (net) {
+      case "whatsapp": return popup("https://wa.me/?text=" + enc(title + " " + url));
+      case "facebook": return popup("https://www.facebook.com/sharer/sharer.php?u=" + enc(url));
+      case "messenger":
+        if (/Android|iPhone|iPad/i.test(navigator.userAgent)) { location.href = "fb-messenger://share/?link=" + enc(url); return; }
+        return popup("https://www.facebook.com/sharer/sharer.php?u=" + enc(url));
+      case "x": return popup("https://twitter.com/intent/tweet?url=" + enc(url) + "&text=" + enc(title));
+      case "pinterest": return popup("https://pinterest.com/pin/create/button/?url=" + enc(url) + "&media=" + enc(box.dataset.shareImage || "") + "&description=" + enc(title));
+      case "telegram": return popup("https://t.me/share/url?url=" + enc(url) + "&text=" + enc(title));
+      case "email": location.href = "mailto:?subject=" + enc(title) + "&body=" + enc(title + "\n\n" + url); return;
+      case "copy": return copy(url, "Link copied");
+      case "instagram":
+      case "tiktok":
+      case "native":
+        // Instagram and TikTok have no web share link: use the phone's share sheet, or copy the link.
+        if (navigator.share) return navigator.share({title: title, url: url}).catch(function () {});
+        return copy(url, net === "native" ? "Link copied" : "Link copied. Paste it in your " + (net === "tiktok" ? "TikTok" : "Instagram") + " story, bio or message.");
+    }
+  });
+})();
+</script>

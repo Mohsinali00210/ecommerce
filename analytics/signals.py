@@ -16,6 +16,13 @@ def cart_item_saved(sender, instance, created, raw=False, **kwargs):
         return
     user = getattr(instance.cart, "user", None)
     tracking.product_event("add_to_cart", instance.product, instance.variant, quantity=instance.quantity, user=user)
+    info = tracking.info_or_none()
+    if info:
+        from . import shares
+        try:
+            shares.bump(info, "add_to_carts")
+        except Exception:
+            log.exception("analytics: share add-to-cart not counted")
     tracking.record_activity("add_to_cart", user=user, details={
         "product": instance.product_id, "variant": instance.variant_id, "quantity": instance.quantity,
         "price": str(instance.price)})

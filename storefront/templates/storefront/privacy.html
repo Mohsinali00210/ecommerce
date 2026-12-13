@@ -1,12 +1,10 @@
 {% extends "base2.html" %}
+{% load storefront_tags %}
 {% block body_class %}theme-account{% endblock %}
 {% block content %}
 <section class="py-4 border-bottom" style="border-color:var(--border) !important;">
   <div class="container-xl">
-    <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2 small">
-      <li class="breadcrumb-item"><a href="{% url 'home:home' %}">Home</a></li>
-      <li class="breadcrumb-item active">Privacy Policy</li>
-    </ol></nav>
+    {% breadcrumbs %}
     <h1 class="font-display mb-0 sz-title"><span class="sz-title-ico"><i class="bi bi-shield-lock"></i></span><span>Privacy Policy</span></h1>
     {% if version %}<div class="small text-muted-custom mt-1">Version {{ version }}</div>{% endif %}
   </div>
@@ -33,13 +31,16 @@
     </ul>
     <p>We cannot see your device's MAC address or other hardware identifiers; websites don't receive them.</p>
 
-    <h2 class="h5 mt-4">3. Cookies</h2>
+    <h2 class="h5 mt-4" id="cookies">3. Cookies</h2>
     <ul>
       <li><b>Essential:</b> keep you signed in, remember your cart and protect forms (session and security cookies).</li>
       <li><b>Analytics (our own):</b> <code>sz_vid</code> (a random visitor id, up to 2 years) and <code>sz_sid</code> (the current visit, a few hours). They stay on our website and are not shared.</li>
       {% if meta_on %}<li><b>Advertising (Meta):</b> <code>_fbp</code> and <code>_fbc</code>, set by the Meta Pixel (see section 5).</li>{% endif %}
       {% if analytics_ga %}<li><b>Google Analytics:</b> <code>_ga</code> cookies that measure how the site is used.</li>{% endif %}
+      <li><b>Shared links:</b> <code>sz_sh</code> remembers, for 30 days, that you arrived through a link someone shared, so we can see which shares lead to visits and orders. It contains no personal data.</li>
+      <li><b>Your choice:</b> <code>sz_consent</code> remembers your cookie choice for 6 months.</li>
     </ul>
+    {% if consent_on %}<p>{% if consent_mode == "opt_in" %}Google Analytics and advertising cookies are only used after you accept them in the cookie banner.{% else %}You can turn off analytics and advertising cookies in the cookie banner.{% endif %} You can change your choice at any time: <a href="#" data-cookie-settings>Cookie settings</a>.</p>{% endif %}
     {% if a.respect_dnt %}<p>If your browser sends a <em>Do Not Track</em> or <em>Global Privacy Control</em> signal, we don't record your visits for analytics{% if meta_on %} and don't send them to Meta{% endif %}.</p>{% endif %}
 
     <h2 class="h5 mt-4">4. How we use your information</h2>

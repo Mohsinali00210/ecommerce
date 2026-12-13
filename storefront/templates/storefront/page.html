@@ -1,0 +1,30 @@
+{% extends "base2.html" %}
+{% load storefront_tags %}
+{% block body_class %}theme-account{% endblock %}
+{% block content %}
+<section class="py-4 border-bottom" style="border-color:var(--border) !important;">
+  <div class="container-xl">
+    {% breadcrumbs %}
+    <h1 class="font-display mb-0">{{ page.title }}</h1>
+    <div class="small text-muted-custom mt-1">Last updated {{ page.updated_at|date:"j F Y" }}</div>
+  </div>
+</section>
+
+<section class="py-5">
+  <div class="container-xl" style="max-width:860px">
+    <div class="sz-page-body">{{ page_html|safe }}</div>
+    {% if other_pages %}
+    <hr class="my-5">
+    <nav aria-label="More information" class="small">
+      <div class="fw-semibold mb-2">More information</div>
+      <ul class="list-inline mb-0">
+        {% for t, u in other_pages %}<li class="list-inline-item me-3 mb-1"><a href="{{ u }}">{{ t }}</a></li>{% endfor %}
+        <li class="list-inline-item me-3 mb-1"><a href="{% url 'storefront_privacy' %}">Privacy Policy</a></li>
+        <li class="list-inline-item me-3 mb-1"><a href="{% url 'home:Contact' %}">Contact us</a></li>
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</section>
+<style>.sz-page-body{line-height:1.7}.sz-page-body h2{margin-top:2rem}.sz-page-body ul,.sz-page-body ol{padding-left:1.25rem}</style>
+{% endblock %}
